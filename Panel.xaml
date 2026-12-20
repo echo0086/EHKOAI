@@ -70,7 +70,7 @@
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,12"><CheckBox Name="Games" HorizontalAlignment="Right" AutomationProperties.Name="Pause AI during games"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Pause AI during games</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Use the library during recognized games or full-screen apps.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
-<Grid Margin="0,12,0,0"><CheckBox Name="Titles" HorizontalAlignment="Right" AutomationProperties.Name="Use public page titles"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Use public page titles</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Match supported sites. Turn off to skip browser pages entirely.</TextBlock></StackPanel></Grid>
+<Grid Margin="0,12,0,0"><CheckBox Name="Titles" HorizontalAlignment="Right" AutomationProperties.Name="Use public page titles"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Use public page titles</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Match public pages and look up fullscreen games.</TextBlock></StackPanel></Grid>
 </StackPanel></Border>
 </Grid>
 <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="20,13">

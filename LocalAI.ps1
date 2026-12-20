@@ -278,6 +278,12 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             if($recapCode -ge 0 -and $specificity -eq 0){$key="recap|vague|"+[EhkoRecap]::MoodIndex($recapCode)+'|'+(($recapCode -shr 8) -band 3)}
             elseif($recapCode -ge 0 -and $Clues -match '^[a-z]{3,18}( [a-z]{3,18}){0,2}(,[a-z]{3,18}( [a-z]{3,18}){0,2}){0,3}$'){$key+="|$Clues"}
             $background=''
+            $playing=($script:fullscreenGame -and $specificity -gt 0 -and $pool -in 'play','idle' -and $recapCode -lt 0)
+            if($playing){
+                $gameName=$script:fullscreenGame.Name
+                $background=$script:fullscreenGame.Summary
+                $key+="|playing:$gameName"
+            }
             if($specificity -gt 0 -and $Game -and $pool -like 'stream*' -and $Game -notmatch $avoid){
                 $gameName=[EhkoRecap]::SafeGame($Game)
                 if($gameName){
@@ -363,7 +369,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                         $description="Watching a live stream. Mood: "+[EhkoRecap]::Mood([EhkoRecap]::MoodIndex($recapCode))+". Humor: "+[EhkoRecap]::Style(($recapCode -shr 8) -band 3)+". No topics or game details."
                     }
                 }
-                if($background){
+                if($playing){
+                    $description="Playing $gameName. $background Make a dry joke about one specific game mechanic. Do not invent current events or progress."
+                    if($specificity -eq 2){$description+=" Mention $gameName."}
+                }elseif($background){
                     $description+=" Game background: $gameName. $background Use a relevant detail for wordplay."
                 }
                 if($speech){$description+=" Streamer caption topic: $speech. Connect this with the audience reaction. Never quote speech."}
@@ -371,6 +380,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     $description+=" Include "+$ytTerms.Split(',')[0]+" in each joke. Never quote speech."
                 }
                 $summary=Get-GroqSummary $pool $recapCode $Clues $Game $speech $ytTerms
+                if($playing){$summary=$description}
                 if(!(Start-GroqFree $summary $description $modelKey $key)){
                     Start-EhkoBatch $description $modelKey
                     if($batch){$batch.slot=$key}

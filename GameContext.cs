@@ -45,7 +45,7 @@ public static class GameContext {
     static string active;
     static DateTime started;
     // Only fixed gameplay concepts leave this parser, never arbitrary article text.
-    static readonly string[] tags=("metroidvania|action role-playing|role-playing|open world|open-world|sandbox|survival|crafting|platformer|platform game|first-person shooter|third-person shooter|tactical shooter|shooter|battle royale|real-time strategy|turn-based|strategy|tower defense|simulation|management|city-building|farming|racing|driving|puzzle|horror|stealth|adventure|fighting|sports|rhythm|deck-building|card game|roguelike|roguelite|dungeon crawler|multiplayer|cooperative|single-player|online battle arena|space exploration|exploration|combat|base building|resource management|building|fishing|mining|trading|dragons|magic|monsters|zombies|robots|spaceships|vehicles|football|basketball|soccer|fantasy|science fiction|post-apocalyptic|medieval|pirates|bosses|unlock abilities|exploring|insectoid|subterranean|kingdom|quests|weapons|spells|dungeons|racing cars|treasure|aliens|dinosaurs|islands|trains|aircraft|puzzles|obstacles|enemies|towers|waves|jumping|climbing|escape|factory|automation").Split('|');
+    static readonly string[] tags=("offline progress|prestige layers|incremental|idle|deckbuilder|turn-based combat|co-op|boss battles|base-building|platforming|loot|upgrades|prestige|multiplier|factory automation|colony|settlements|cooking|dodge|swordplay|tactical|hacking|parkour|trucking|drifting|rally|zombie|survivors|crops|villagers|metroidvania|action role-playing|role-playing|open world|open-world|sandbox|survival|crafting|platformer|platform game|first-person shooter|third-person shooter|tactical shooter|shooter|battle royale|real-time strategy|turn-based|strategy|tower defense|simulation|management|city-building|farming|racing|driving|puzzle|horror|stealth|adventure|fighting|sports|rhythm|deck-building|card game|roguelike|roguelite|dungeon crawler|multiplayer|cooperative|single-player|online battle arena|space exploration|exploration|combat|base building|resource management|building|fishing|mining|trading|dragons|magic|monsters|zombies|robots|spaceships|vehicles|football|basketball|soccer|fantasy|science fiction|post-apocalyptic|medieval|pirates|bosses|unlock abilities|exploring|insectoid|subterranean|kingdom|quests|weapons|spells|dungeons|racing cars|treasure|aliens|dinosaurs|islands|trains|aircraft|puzzles|obstacles|enemies|towers|waves|jumping|climbing|escape|factory|automation").Split('|');
     static string Normal(string name){return Regex.Replace(name.ToLowerInvariant().Replace("™","").Replace("®",""),@"[\W_]+"," ").Trim();}
     public static string Extract(string game,string json){
         var row=new JavaScriptSerializer{MaxJsonLength=65536}.Deserialize<Dictionary<string,object>>(json);
@@ -53,6 +53,9 @@ public static class GameContext {
         string title=Regex.Replace((string)row["title"],@" \((?:\d{4} )?video game\)$","");
         string body=(string)row["extract"];
         if(Normal(game)!=Normal(title)||String.IsNullOrEmpty(body)||!Regex.IsMatch(body,@"(?i)\b(video game|computer game|arcade game|mmorpg)\b"))return "";
+        return Mechanics(body);
+    }
+    static string Mechanics(string body){
         var parts=new List<string>();
         foreach(var tag in tags){
             if(!Regex.IsMatch(body,@"\b"+Regex.Escape(tag)+@"\b",RegexOptions.IgnoreCase))continue;
@@ -73,6 +76,105 @@ public static class GameContext {
             if(parts.Count==4)break;
         }
         return parts.Count==0?"":"Game features include "+String.Join(", ",parts)+".";
+    }
+    // A foreground game must have a Steam library match or an explicitly recognized executable.
+    // The worker never uses a window caption, command line or path as a web search.
+    static readonly Dictionary<string,string> games=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
+        {"Revolution Idle","Revolution Idle"},{"RevolutionIdle","Revolution Idle"},
+        {"cs2","Counter-Strike 2"},{"eldenring","Elden Ring"},{"minecraft","Minecraft"},{"Minecraft.Windows","Minecraft"},
+        {"RobloxPlayerBeta","Roblox"},{"Terraria","Terraria"},{"Stardew Valley","Stardew Valley"},
+        {"FortniteClient-Win64-Shipping","Fortnite"},{"RocketLeague","Rocket League"},{"Balatro","Balatro"},
+        {"Overwatch","Overwatch 2"},{"VALORANT-Win64-Shipping","VALORANT"},{"GTA5","Grand Theft Auto V"},
+        {"League of Legends","League of Legends"},{"Wow","World of Warcraft"},{"r5apex","Apex Legends"},
+        {"EscapeFromTarkov","Escape from Tarkov"},{"RustClient","Rust"},{"Hades","Hades"},{"Hollow Knight","Hollow Knight"},
+        {"Cyberpunk2077","Cyberpunk 2077"},{"bg3","Baldur's Gate 3"},{"bg3_dx11","Baldur's Gate 3"},
+        {"SkyrimSE","The Elder Scrolls V: Skyrim"},{"Fallout4","Fallout 4"},{"Sims4","The Sims 4"},{"TS4_x64","The Sims 4"}
+    };
+    static string Field(string acf,string key){
+        return Regex.Match(acf,"(?im)^\\s*\""+key+"\"\\s+\"([^\"\\r\\n]+)\"").Groups[1].Value;
+    }
+    static string SteamId(string exe){
+        string path=Path.GetFullPath(exe);
+        const string marker=@"\steamapps\common\";
+        int split=path.LastIndexOf(marker,StringComparison.OrdinalIgnoreCase);
+        if(split<0)return "";
+        string[] parts=path.Substring(split+marker.Length).Split('\\');
+        if(parts.Length<2 || parts[0].Length==0)return "";
+        string library=path.Substring(0,split)+@"\steamapps";
+        foreach(var file in Directory.EnumerateFiles(library,"appmanifest_*.acf")){
+            try{
+                if(new FileInfo(file).Length>512000)continue;
+                string data=File.ReadAllText(file),id=Field(data,"appid");
+                if(Regex.IsMatch(id,@"\A[1-9][0-9]{0,9}\z") && Path.GetFileName(file)=="appmanifest_"+id+".acf" &&
+                    String.Equals(Field(data,"installdir"),parts[0],StringComparison.OrdinalIgnoreCase))return id;
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        return "";
+    }
+    public static string[] SteamSummary(string id,string json){
+        var root=new JavaScriptSerializer{MaxJsonLength=524288}.Deserialize<Dictionary<string,object>>(json);
+        if(root==null||!root.ContainsKey(id))return null;
+        var row=root[id] as Dictionary<string,object>;
+        if(row==null || !row.ContainsKey("data") || !row.ContainsKey("success") || !true.Equals(row["success"]))return null;
+        var data=row["data"] as Dictionary<string,object>;
+        if(data==null||!data.ContainsKey("type")||!data.ContainsKey("steam_appid")||!data.ContainsKey("name")||
+           (string)data["type"]!="game"||Convert.ToString(data["steam_appid"])!=id)return null;
+        var name=WebUtility.HtmlDecode((string)data["name"]).Trim();
+        if(name.Length>72||!Regex.IsMatch(name,@"\A[\p{L}\p{M}\p{N} .'\u2019&+!():,\-™®–]+\z")||
+           Regex.IsMatch(name,@"(?i)\b(nsfw|hentai|sex|porn|nude|adult|explicit|erotic|nudity|sexual)\b|18\+"))return null;
+        string body=data.ContainsKey("short_description")?Convert.ToString(data["short_description"]):"";
+        if(data.ContainsKey("genres"))body+=" "+new JavaScriptSerializer().Serialize(data["genres"]);
+        return new[]{name,Mechanics(WebUtility.HtmlDecode(body))};
+    }
+    static string[] Lookup(string exe,string known){
+        string id="";
+        try{id=SteamId(exe);}catch{}
+        string name=known,summary="";
+        if(id.Length!=0){
+            try{
+                var req=(HttpWebRequest)WebRequest.Create("https://store.steampowered.com/api/appdetails?appids="+id+"&l=english&filters=basic,genres");
+                req.UserAgent="EHKOAI/2.3 (https://github.com/echo0086/EHKOAI)";
+                req.AllowAutoRedirect=false;req.Timeout=4000;req.ReadWriteTimeout=3000;
+                using(var resp=(HttpWebResponse)req.GetResponse())
+                using(var reader=new StreamReader(resp.GetResponseStream())){
+                    var buf=new char[524288];int n=reader.ReadBlock(buf,0,buf.Length);
+                    if(n==buf.Length)return null;
+                    var result=SteamSummary(id,new string(buf,0,n));
+                    if(result==null)return null;
+                    name=result[0];summary=result[1];
+                }
+            }catch(WebException e){if(e.Response!=null)e.Response.Dispose();}
+            catch{return null;}
+        }
+        if(String.IsNullOrEmpty(name))return null;
+        string builtIn;
+        if(local.TryGetValue(name,out builtIn))summary=builtIn+" "+summary;
+        if(String.IsNullOrWhiteSpace(summary))summary=Fetch(name);
+        return new[]{name,summary.Trim()};
+    }
+    static readonly Dictionary<string,string[]> playCache=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+    static Task<string[]> lookup;
+    static string lookupPath;
+    // Empty array means work is pending. Null means unrecognized.
+    public static string[] Playing(string exe){
+        if(String.IsNullOrEmpty(exe)||exe.StartsWith(@"\\")||Regex.IsMatch(Path.GetFileNameWithoutExtension(exe),@"(?i)(launcher|crashreport|crashhandler|anti.?cheat|unins\d*|^setup$|^steam$)"))return null;
+        string known;
+        if(!games.TryGetValue(Path.GetFileNameWithoutExtension(exe),out known) &&
+           exe.IndexOf(@"\steamapps\common\",StringComparison.OrdinalIgnoreCase)<0)return null;
+        lock(gate){
+            if(lookup!=null && lookup.IsCompleted){
+                if(playCache.Count>=64)playCache.Clear();
+                playCache[lookupPath]=lookup.Status==TaskStatus.RanToCompletion?lookup.Result:null;
+                lookup=null;
+            }
+            string[] hit;
+            if(playCache.TryGetValue(exe,out hit))return hit;
+            if(lookup==null){
+                lookupPath=exe;
+                lookup=Task.Run(()=>Lookup(exe,known));
+            }
+            return new string[0];
+        }
     }
     static string Fetch(string game){
         foreach(string suffix in new[]{"","_(video_game)"}){

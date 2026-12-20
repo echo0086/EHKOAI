@@ -449,6 +449,17 @@ public static class PhraseWindow {
     public static bool Matches(string choice,string device,bool primary){
         return choice=="all" || (choice=="primary"?primary:device==choice);
     }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out Rect rect);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out Rect rect);
+    public static bool Fullscreen(IntPtr window){
+        if(!ActiveOnSelected(window))return false;
+        var info=new MonitorInfo();info.size=Marshal.SizeOf(typeof(MonitorInfo));
+        Rect outer,client;
+        if(!ReadMonitor(MonitorFromWindow(window,0),ref info)||!GetWindowRect(window,out outer)||!GetClientRect(window,out client))return false;
+        var b=info.bounds;
+        return outer.left<=b.left+2 && outer.top<=b.top+2 && outer.right>=b.right-2 && outer.bottom>=b.bottom-2 &&
+            Math.Abs(client.right-(b.right-b.left))<=2 && Math.Abs(client.bottom-(b.bottom-b.top))<=2;
+    }
     public static bool ActiveOnSelected(IntPtr window){
         if(window==IntPtr.Zero||window!=GetForegroundWindow()||IsIconic(window))return false;
         return OnSelected(window);

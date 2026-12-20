@@ -1,4 +1,4 @@
-﻿# EHKOAI 2.3.2
+﻿# EHKOAI 2.3.3
 
 ## [Download EHKOAI for Windows x64 (.exe)](https://github.com/echo0086/EHKOAI/releases/latest/download/EHKOAI-Setup.exe)
 
@@ -50,6 +50,10 @@ The extension sends playing video titles, live flags, display coordinates and up
 
 Keep the player on the monitored display and turn on public page titles, recap sharing and AI. Balanced and Spot on can use caption topics. Disable **Use live caption topics for this stream** to use only chat and game information. The optional player takes priority during playback. It never extracts speech from another browser tab. Caption text is matched locally to fixed phrases. The app does not save a transcript or pass raw captions to the AI, Discord or Wikipedia. The last matching topic expires after 45 seconds. When no topic matches, chat and game context still work. Pausing, minimizing or closing the player ends its input. A previously confirmed status can remain until replaced.
 
+**Fullscreen games** get priority on the selected monitor when AI generation and Use public page titles are enabled, Pause AI during games is off, and specificity is Balanced or Spot On. Spot On includes the game name. Switching windows or leaving fullscreen restores the usual activity selection. A final foreground check prevents a pending game status from posting after you switch away.
+
+EHKOAI matches the active executable to the installation directory in a local Steam manifest. Steam receives the numeric app ID. A list of recognized game executables also supports games outside Steam. If needed, English Wikipedia receives a recognized public game name. Only screened game mechanics, built-in descriptions and the public game name are used for generation, including when Groq is enabled. Paths, screen contents, and raw window titles are never sent for game lookup. Results are cached for the session. Unsupported or inaccessible games may use generic activity detection.
+
 **Game context** helps the local AI write Twitch jokes in Balanced and Spot on. Common categories and games have local summaries. For other public Twitch game names, an English Wikipedia summary lookup runs in the background. Only the game name is queried, never chat, the streamer login or the stream title. Wikipedia sees the connection and requested game. EHKOAI extracts gameplay concepts from matching pages and caches the result in memory. If offline or unmatched, the usual status generation continues. Vague mode skips this lookup.
 
 **Channel humor** adapts to the recent mix of reactions, halving the weight of each comment every two minutes. After a Twitch status appears, open Twitch recap and choose **More like this** or **Less like this**. Your ratings adjust how often dry, playful and dramatic humor is used for that channel. Only preference scores persist with the encrypted channel list. Removing a channel and saving clears its scores. Chat trends stay in memory and reset on disconnect. The Qwen model weights are unchanged.
@@ -78,7 +82,7 @@ Windows encrypts the saved authorization and channel preferences for your Window
 
 ## What changes
 
-An eligible Twitch stream on the selected display takes priority over other apps. If several are open, the focused stream wins, followed by other open Twitch windows and then previously verified background tabs. A hidden tab must have been recognized while visible and must remain identifiable through Windows accessibility. Closed, private and unverifiable tabs are skipped. The app checks for an open stream, not whether audio or video is playing. Disable Use public page titles to stop Twitch detection.
+When no recognized fullscreen game takes priority, an eligible Twitch stream on the selected display takes priority over other apps. If several are open, the focused stream wins, followed by other open Twitch windows and then previously verified background tabs. A hidden tab must have been recognized while visible and must remain identifiable through Windows accessibility. Closed, private and unverifiable tabs are skipped. The app checks for an open stream, not whether audio or video is playing. Disable Use public page titles to stop Twitch detection.
 
 Without a Twitch stream, the default check runs every 30 seconds on the primary monitor. When focus moves to another monitor, the last activity stays in place. For a window spanning displays, Windows uses the monitor containing its largest area. On the primary display EHKOAI checks the active app and, on the supported public pages, its topic. When a status is due, a matching local AI phrase always takes priority. If none is ready, the previous activity stays in place for up to 60 additional seconds, subject to privacy checks. A matching AI result can end the wait early. After 60 seconds, the app may use a library or recap fallback. The configured update interval runs from the last published status. Unknown or excluded browser pages leave the last activity untouched. Discord may still show the app name on the expanded profile.
 

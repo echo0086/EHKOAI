@@ -10062,6 +10062,11 @@ function Get-YouTubePool($inputState){
     return $pool
 }
 function Test-StatusWindow {
+    if($script:fullscreenGame){
+        [uint32]$currentPid=0
+        $null=[PhraseWindow]::GetWindowThreadProcessId($script:sampleWindow,[ref]$currentPid)
+        return ($currentPid -eq $script:fullscreenGame.Pid -and [PhraseWindow]::Fullscreen($script:sampleWindow))
+    }
     if($script:youtubePlaying){
         $now=[YouTubeInput]::Read()
         return ($options.Titles -and !$options.Paused -and $now -and $now[0] -eq $options.Display -and $now[1] -eq $script:youtubePlaying[1] -and $now[2] -ceq $script:youtubePlaying[2])
@@ -10183,12 +10188,34 @@ function Get-BackgroundStream {
     }
 }
 function Get-CurrentPool {
+    $script:fullscreenGame=$null
     $script:youtubePlaying=$null
     $script:youtubeConnected=$false
     $script:twitchGame=''
     $script:recapPage=$null
     $script:sampleWindow = [IntPtr]::Zero
     try {
+        if($specificity -gt 0 -and $options.Titles -and $options.AI -and !$options.GamePause -and $aiReady -and ('GameContext' -as [type])){
+            $front=[PhraseWindow]::GetForegroundWindow()
+            if([PhraseWindow]::Fullscreen($front)){
+                try{
+                    [uint32]$gamePid=0
+                    $null=[PhraseWindow]::GetWindowThreadProcessId($front,[ref]$gamePid)
+                    $gp=[Diagnostics.Process]::GetProcessById($gamePid)
+                    try{$found=[GameContext]::Playing($gp.MainModule.FileName)}finally{$gp.Dispose()}
+                    if($null -ne $found){
+                        if($found.Length -eq 0){return 'hold'}
+                        $safe=[EhkoRecap]::SafeGame($found[0])
+                        if($safe -and $safe -notmatch $avoid){
+                            $script:fullscreenGame=@{Name=$safe;Summary=$found[1];Pid=$gamePid}
+                            $script:sampleWindow=$front
+                            if($safe -eq 'Revolution Idle'){return 'idle'}
+                            return 'play'
+                        }
+                    }
+                }catch{}
+            }
+        }
         if($options.Titles){
             $live=[CaptionSignal]::Read()
             if($live -and [EhkoRecap]::Sharing($live[0])){
@@ -10330,6 +10357,7 @@ while ($true) {
             if (Sync-EhkoSettings) {continue}
             $gameBlocked=$options.AI -and $aiReady -and $options.GamePause -and ($pool -in 'play','idle' -or [EhkoCpu]::GameRunning() -or [EhkoCpu]::BusyWindow())
             $pool=Resolve-EhkoPool $pool
+            if($script:fullscreenGame -and $specificity -eq 2){$script:spotTopic=$script:fullscreenGame.Name}
             if($recapPage -and $specificity -gt 0){$script:spotTopic=$twitchGame}
             $theme=if($recapPage){[EhkoRecap]::Read($recapPage.Channel)}else{-1}
             $captionTopic=if($recapPage.Embedded -and $specificity -gt 0){$recapPage.Topic}else{''}

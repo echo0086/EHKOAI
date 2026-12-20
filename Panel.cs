@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.3.2.0")]
+[assembly:AssemblyVersion("2.3.3.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -134,7 +134,7 @@ partial class PanelApp {
         groq.IsEnabled=settings.AI && groqSetup==null;
         groq.IsChecked=settings.Groq && keyed;
         Label("GroqHint",!settings.AI?"Enable AI generation to use Groq.":groqSetup!=null?"Waiting for Groq setup…":!keyed?"Turn on to connect a Groq Free key.":settings.Groq?"Use Groq first and local Qwen at the free limit.":"Local Qwen only. Your Groq key stays saved.");
-        Label("DisplayHint",settings.Display=="all"?"Open Twitch streams take priority on any display.":"Open Twitch streams take priority on this display.");
+        Label("DisplayHint",settings.Display=="all"?"Fullscreen games and streams on any display.":"Fullscreen games and streams on this display.");
     }
     static void Save(){
         if(editing||displays.SelectedIndex<0||frequency.SelectedIndex<0)return;
