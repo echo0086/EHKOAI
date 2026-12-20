@@ -129,6 +129,22 @@ internal sealed class TwitchClient : IDisposable
         return row!=null && row.TryGetValue(name,out result) ? result : null;
     }
     static string Text(object row,string key) { return Field(row,key) as string ?? ""; }
+    // Native emotes can be named after ordinary words. Do not flatten them into chat text.
+    internal static string ChatText(object message)
+    {
+        var parts=Field(message,"fragments") as object[];
+        if(parts==null||parts.Length==0)return Text(message,"text");
+        var result=new StringBuilder();
+        foreach(var part in parts){
+            string value=Text(part,"text");
+            if(Text(part,"type")=="emote"||Field(part,"emote")!=null){
+                if(Regex.IsMatch(value,@"(?i)\A(?:kekw|lul+|omegalul|pepelaugh|lmao+|lol+|rofl|icant)\z"))result.Append(" | KEKW | ");
+                else if(Regex.IsMatch(value,@"(?i)\A(?:pog+|pogchamp|poggers|hype|gg+)\z"))result.Append(" | PogChamp | ");
+                else result.Append(" | ");
+            }else result.Append(value);
+        }
+        return result.ToString();
+    }
     static int Number(object row,string key,int fallback)
     {
         int n;
@@ -501,7 +517,7 @@ internal sealed class TwitchClient : IDisposable
                         if(messageId=="" || !ids.Add(messageId))continue;
                         order.Enqueue(messageId);
                         if(order.Count>512)ids.Remove(order.Dequeue());
-                        string message=Text(Field(ev,"message"),"text");
+                        string message=ChatText(Field(ev,"message"));
                         ct.ThrowIfCancellationRequested();
                         if(message.Length>0 && message.Length<=2000)receiveText(channel,message);
                     }

@@ -1,4 +1,4 @@
-﻿# EHKOAI 2.4.0
+﻿# EHKOAI 2.4.1
 
 [Official website](https://manicformania.com/) · [Setup guide](https://manicformania.com/#setup) · [FAQ](https://manicformania.com/#faq)
 
@@ -17,6 +17,8 @@ Open **EHKOAI.exe** to view the dashboard. It starts the background rotator if n
 Other people viewing your shared Discord Rich Presence can use **Download EHKOAI** to open [www.manicformania.com](https://www.manicformania.com/) for downloads and setup instructions. You can also click the website link below the EHKOAI name in the Windows dashboard. This button is part of the activity card.
 
 ## Twitch and Kick
+
+Top Mentions excludes emote tags, Twitch emote fragments and the words `emote` and `emotes`. Recognized reactions such as KEKW and LUL still contribute to mood.
 
 Choose **Stream recaps** to open separate Twitch and Kick tabs. Existing Twitch authorization stays in place. Each platform has its own saved channels, connection, sharing consent and humor preferences.
 

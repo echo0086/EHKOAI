@@ -41,8 +41,10 @@ internal sealed class ChatSummary
         var dict=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         if(Vocabulary.Length>=Radix)throw new InvalidOperationException("Vocabulary limit");
         for(int i=0;i<Vocabulary.Length;i++)if(!dict.ContainsKey(Vocabulary[i]))dict[Vocabulary[i]]=i;
+        dict.Remove("emote");
         return dict;
     }
+    static readonly Regex InlineEmote=new Regex(@"\[emote:[^\]\r\n]*\]|:[a-z0-9_+-]{2,64}:",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly Regex Token=new Regex(@"\b[a-zA-Z]{3,18}\b");
     // Encode up to three adjacent vocabulary IDs, never the original message.
     static readonly HashSet<string> Modifiers=new HashSet<string>("first last second new plus late early high fast main side best personal weak fresh black deep dark grand chat world end hot last".Split(' '));
@@ -243,6 +245,13 @@ internal sealed class ChatSummary
         text = text.TrimStart();
         if (text[0] == '!' || text[0] == '/') return;
         text = Excluded.Replace(text, " | ");
+        text = InlineEmote.Replace(text,match=>{
+            string name=match.Value.TrimEnd(']',':');
+            name=name.Substring(name.LastIndexOf(':')+1);
+            if(Laugh.IsMatch(name))return " | KEKW | ";
+            if(Cheer.IsMatch(name))return " | PogChamp | ";
+            return " | ";
+        });
         if (!Content.IsMatch(text)) return;
         string normalized=text.Replace('\'',' ').Replace('\u2019',' ');
         int bits=Classify(normalized);
