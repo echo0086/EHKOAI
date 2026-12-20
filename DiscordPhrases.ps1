@@ -10401,7 +10401,7 @@ while ($true) {
             }
             $nonce = [guid]::NewGuid().ToString()
             # Discord member list: display the details field (2) instead of the app name (0).
-            $activity = @{details=$phrase; status_display_type=2}
+            $activity = @{details=$phrase; status_display_type=2; buttons=@(@{label='Download EHKOAI';url='https://github.com/echo0086/EHKOAI/releases/latest'})}
             $request = @{cmd='SET_ACTIVITY';nonce=$nonce;args=@{pid=$PID;activity=$activity}}
             Send-Frame 1 ($request | ConvertTo-Json -Depth 6 -Compress)
             do { $reply = Receive-Frame } until ($reply.nonce -eq $nonce)

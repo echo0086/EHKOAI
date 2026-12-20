@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.3.1.0")]
+[assembly:AssemblyVersion("2.3.2.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -286,7 +286,6 @@ partial class PanelApp {
             bool background=Array.IndexOf(args,"--background")>=0;
             desktop=new DesktopOptions(Environment.GetFolderPath(Environment.SpecialFolder.Startup),Path.GetDirectoryName(EhkoSettings.FileName),Assembly.GetExecutingAssembly().Location);
             closeToTray=desktop.Tray;
-            if(background&&!closeToTray){LaunchWorker();return 0;}
             bool first;panelLock=new Mutex(false,@"Local\EHKOAI_Control_Center",out first);
             if(!first){if(!background)RequestDashboard();return 0;}
             var app=new Application();BootPanel();LaunchWorker();
@@ -301,7 +300,12 @@ partial class PanelApp {
             };
             SetupDesktop();
             if(!background)ShowDashboard();
-            OpenRecap(true);
+            if(!background || closeToTray)OpenRecap(true);
+            app.Dispatcher.BeginInvoke(new Action(async delegate {
+                await CheckForUpdate(true);
+                // Leave only the status worker running when the user opted out of the tray.
+                if(background && !closeToTray && !window.IsVisible && !exiting)app.Shutdown();
+            }),DispatcherPriority.Background);
             app.Run();GC.KeepAlive(panelLock);return 0;
 #endif
         }catch(Exception e){

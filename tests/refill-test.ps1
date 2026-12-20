@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 . ./DiscordPhrases.ps1 -Preview | Out-Null
 Add-Type -Path ./Bridge.cs
 $src=Get-Content ./DiscordPhrases.ps1 -Raw
@@ -15,7 +15,11 @@ Add-Type -Path ./EhkoCpu.cs
 function Test-EhkoPause {return $false}
 function Start-EhkoBatch($context,$key){$script:batch=@{key=$key;title=''}}
 function Wait-ForControl([double]$seconds,[switch]$WakeOnAI){}
-function Send-Frame($op,$body){$script:frames++}
+function Send-Frame($op,$body){
+    $activity=($body|ConvertFrom-Json).args.activity
+    if($activity.buttons.Count -ne 1 -or $activity.buttons[0].label -cne 'Download EHKOAI' -or $activity.buttons[0].url -cne 'https://github.com/echo0086/EHKOAI/releases/latest'){throw 'Discord download button'}
+    $script:frames++
+}
 function Receive-Frame {return @{nonce=$nonce;data=@{details=$phrase;status_display_type=$(if($reject){0}else{2})}}}
 $options=@{AI=$true;Titles=$true};$specificity=2;$second='proof'+$PID
 $b=[EhkoRecap]::new($second)

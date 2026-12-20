@@ -1,4 +1,4 @@
-﻿# EHKOAI 2.3.1
+﻿# EHKOAI 2.3.2
 
 ## [Download EHKOAI for Windows x64 (.exe)](https://github.com/echo0086/EHKOAI/releases/latest/download/EHKOAI-Setup.exe)
 
@@ -6,11 +6,13 @@
 
 The installer is unsigned. Windows may show a warning. The first installation downloads approximately 2.5 GB of Qwen model data from Hugging Face and verifies its SHA-256. Upgrades reuse the verified model.
 
-**Already installed?** In version 2.3.1 or later, select **Update** at the bottom of the dashboard. EHKOAI checks the latest stable GitHub release, verifies its size, SHA-256 and version, then installs and restarts automatically if newer. Preferences and encrypted keys are kept. If you have version 2.3.0 or earlier, quit EHKOAI from the tray and run the download above once to get the account-free updater.
+**Already installed?** Version 2.3.2 checks for a stable release at launch, including Windows sign-in. You can also select **Update** at the bottom of the dashboard. Choose **Yes** to download, verify, install and restart, or **No** to keep using this version. Startup checks stay quiet when offline or up to date. Version 2.3.1 users can use **Update** to upgrade. Preferences and encrypted keys are kept. If you have version 2.3.0 or earlier, quit EHKOAI from the tray and run the download above once to get the account-free updater.
 
 On a new Windows x64 PC, run **EHKOAI-Setup.exe**. Choose **Get Discord** in setup or the dashboard to open [Discord’s official download page](https://discord.com/download). Install the desktop client and sign in. EHKOAI includes its public application ID. You do not need a developer account, bot token or API key. If prompted, install the Microsoft Visual C++ x64 runtime for local AI. Built-in phrases work without it.
 
 Open **EHKOAI.exe** to view the dashboard. It starts the background rotator if needed. Close the window to leave the rotator running. If you run the offline setup, keep the installed folder together. Discord desktop must be open to show activity. EHKOAI retries when Discord is closed.
+
+Other people viewing your shared Discord Rich Presence can use **Download EHKOAI** to open the latest public release and select **EHKOAI-Setup.exe**. This button is part of the activity card.
 
 ## Optional Groq Free
 

@@ -84,7 +84,12 @@ partial class PanelApp {
         if(data.ProductName!="EHKOAI" || data.FileVersion!=version.ToString())throw new InvalidDataException("Unexpected installer identity or version.");
     }
     static async void UpdateApp(object sender,RoutedEventArgs args){
-        var button=(Button)sender;
+        await CheckForUpdate(false);
+    }
+    static async Task CheckForUpdate(bool automatic){
+        var button=Find<Button>("Update");
+        if(!button.IsEnabled || exiting)return;
+        bool approved=false;
         button.IsEnabled=false;button.Content="Checking…";
         try{
             var release=await Task.Run(delegate{
@@ -96,10 +101,17 @@ partial class PanelApp {
             var current=Assembly.GetExecutingAssembly().GetName().Version;
             Version next;
             var asset=SelectUpdate(release,current,out next);
-            if(asset==null){MessageBox.Show(window,"EHKOAI "+current.ToString(3)+" is up to date.","Updates");return;}
+            if(exiting)return;
+            if(asset==null){if(!automatic)MessageBox.Show(window,"EHKOAI "+current.ToString(3)+" is up to date.","Updates");return;}
             string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","EHKOAI");
             if(!String.Equals(root.TrimEnd('\\'),home,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Run the installed copy to update. A source checkout stays unchanged.");
+            string question="EHKOAI "+next.ToString(3)+" is available. You have "+current.ToString(3)+".\n\nDownload "+(asset.size/1000000.0).ToString("0.#")+" MB from GitHub, install and restart now? Your settings will be kept.\n\nChoose No to wait until a later launch or use Update.";
+            var choice=window.IsVisible
+                ? MessageBox.Show(window,question,"EHKOAI update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)
+                : MessageBox.Show(question,"EHKOAI update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
+            if(choice!=MessageBoxResult.Yes || exiting)return;
+            approved=true;
             button.Content="Downloading…";
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EHKOAI","updates",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -117,7 +129,10 @@ partial class PanelApp {
             EhkoBridge.RequestStop();
             exiting=true;window.Close();Application.Current.Shutdown();
         }catch(Exception ex){
-            if(!exiting)MessageBox.Show(window,ex.GetBaseException().Message,"Update unavailable",MessageBoxButton.OK,MessageBoxImage.Warning);
+            if(!exiting && (!automatic || approved)){
+                if(window.IsVisible)MessageBox.Show(window,ex.GetBaseException().Message,"Update unavailable",MessageBoxButton.OK,MessageBoxImage.Warning);
+                else MessageBox.Show(ex.GetBaseException().Message,"Update unavailable",MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
         }finally{button.Content="Update";button.IsEnabled=true;}
     }
 }
