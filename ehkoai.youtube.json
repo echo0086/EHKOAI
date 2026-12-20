@@ -1,0 +1,9 @@
+{
+  "name": "com.ehkoai.youtube",
+  "description": "Local YouTube playback input for EHKOAI",
+  "path": "EHKOAI.YouTubeCC.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://dknjjgkckadeajchlplicmgkmohgocdn/"
+  ]
+}

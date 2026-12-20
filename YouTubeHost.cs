@@ -1,0 +1,69 @@
+﻿using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Runtime.InteropServices;
+class YouTubeHost {
+    const string Origin="chrome-extension://dknjjgkckadeajchlplicmgkmohgocdn/";
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+    public sealed class Video {public string title; public int[] topics; public bool live; public int x; public int y;}
+    public sealed class Report {public Video[] playing;}
+    static Video Pick(Report report,EhkoSettings cfg){
+        if(!cfg.Titles||cfg.Paused||report==null||report.playing==null||report.playing.Length>12)return null;
+        foreach(var item in report.playing){
+            if(item==null||String.IsNullOrWhiteSpace(item.title)||item.title.Length>200||
+               Regex.IsMatch(item.title,@"[\p{Cc}\p{Cf}]|porn|nsfw|xxx|18\s*\+|adult only|erotic|nudity|onlyfans|sexual|private video|members only|unlisted",RegexOptions.IgnoreCase))continue;
+            if(Math.Abs((long)item.x)>100000||Math.Abs((long)item.y)>100000)continue;
+            var point=new Point(item.x,item.y);
+            var screen=Screen.FromPoint(point);
+            if(screen.Bounds.Contains(point)&&PhraseWindow.Matches(cfg.Display,screen.DeviceName,screen.Primary))return item;
+        }
+        return null;
+    }
+    static string[] Catalog(){
+        using(var reader=new StreamReader(typeof(YouTubeHost).Assembly.GetManifestResourceStream("topics.js"))){
+            string s=reader.ReadToEnd().Trim();
+            return new JavaScriptSerializer().Deserialize<string[]>(s.Substring(s.IndexOf('[')).TrimEnd(';'));
+        }
+    }
+    static string Resolve(Video video,string[] terms){
+        if(video==null||video.topics==null||video.topics.Length>3)return "";
+        var result=new List<string>();
+        foreach(int id in video.topics){
+            if(id<0||id>=terms.Length)return "";
+            if(!result.Contains(terms[id]))result.Add(terms[id]);
+        }
+        return String.Join(",",result);
+    }
+    static int Main(string[] args){
+        if(args.Length==0||args[0]!=Origin)return 1;
+        try{
+            try{SetProcessDpiAwarenessContext(new IntPtr(-1));}catch{}
+            var terms=Catalog();
+            var json=new JavaScriptSerializer{MaxJsonLength=32768,RecursionLimit=5};
+            using(var input=new BinaryReader(Console.OpenStandardInput()))
+            using(var output=new BinaryWriter(Console.OpenStandardOutput()))
+            using(var feed=new YouTubeInput()){
+                while(true){
+                    int n=input.ReadInt32();
+                    if(n<=0||n>32768)return 1;
+                    var bytes=input.ReadBytes(n);if(bytes.Length!=n)return 1;
+                    Video chosen=null;
+                    string display="";
+                    try{
+                        var cfg=EhkoSettings.Load();display=cfg.Display;
+                        chosen=Pick(json.Deserialize<Report>(Encoding.UTF8.GetString(bytes)),cfg);
+                    }catch{}
+                    string cues=Resolve(chosen,terms);
+                    feed.Publish(chosen==null?"":chosen.title,chosen!=null&&chosen.live,display,cues);
+                    var reply=Encoding.UTF8.GetBytes(json.Serialize(new {active=chosen!=null,captions=cues.Length>0}));
+                    output.Write(reply.Length);output.Write(reply);output.Flush();
+                }
+            }
+        }catch(EndOfStreamException){return 0;}catch{return 1;}
+    }
+}

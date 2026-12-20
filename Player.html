@@ -1,0 +1,16 @@
+﻿<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="referrer" content="origin">
+<style>html,body,#stream,iframe{width:100%;height:100%;margin:0;border:0;background:#101521;color:white;overflow:hidden}</style>
+<script src="https://player.twitch.tv/js/embed/v1.js"></script></head>
+<body><div id="stream"></div><script>
+const send = value => window.chrome.webview.postMessage(value);
+try {
+ let playing=false;
+ const p = new Twitch.Player("stream",{width:"100%",height:"100%",channel:"CHANNEL_ID",parent:[location.hostname],autoplay:false,muted:false});
+ p.addEventListener(Twitch.Player.READY,()=>{send("ready");try{p.enableCaptions()}catch(e){}});
+ p.addEventListener(Twitch.Player.PLAYING,()=>{playing=true;send("playing")});
+ for(const k of ["PAUSE","ENDED","OFFLINE","PLAYBACK_BLOCKED"])p.addEventListener(Twitch.Player[k],()=>{playing=false;send("stopped")});
+ p.addEventListener(Twitch.Player.CAPTIONS,s=>{if(typeof s==="string"&&s.length<=1024)send("cc:"+s)});
+ setInterval(()=>{try{if(playing)send(p.isPaused()?"stopped":"tick")}catch(e){}},1500);
+} catch(e){send("failed")}
+</script></body></html>

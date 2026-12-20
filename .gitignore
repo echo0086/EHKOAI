@@ -1,0 +1,27 @@
+# Local and generated files
+/work/
+/runtime/
+/.vs/
+*.dll
+*.exe
+*.gguf
+*.zip
+*.nupkg
+*.pdb
+*.log
+*.tmp
+*.bak
+*.backup.*
+*.dpapi
+*.pfx
+*.pem
+*.key
+*.ini
+.env*
+*token*
+*credential*
+*secret*
+groq-usage.json*
+specificity.txt
+*.user
+Benchmark.md

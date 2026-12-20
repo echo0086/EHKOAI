@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "EHKOAI · YouTube",
+  "description": "Use playing YouTube videos for EHKOAI Discord activity, including background tabs. Click the extension to pause or resume.",
+  "version": "1.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqRv5ma4rmfMagEL7ounkX+8oBuFt/eEEZIGKvLBS7/oeuFDoxBexzcXyHceZXkXlyLHjMxHfN65t2dRfW/YFVW3aynTi+Ul110tpMq0d7iuJPsAnjS7GcRcZewEQrFK2vFQkk3q2PetWI+IxDenfCMj0ICrndZ5YNHnOHVn+zL0ES3qM7TlX190ogBGQ4y6qAntxwa/4XQWVLc15DX9lKhGs0MdGXElZM5/vm+49E27K0I6H1lhUxyffJAx75KZKpfP30AaPD/d3C0fGFSz8mLGOeaZmfNwQWEiNeR4o6FQx0aF/v0iUqsjkVma/tYRDzc/OxlYJrjmdqyQzBSWKmQIDAQAB",
+  "incognito": "not_allowed",
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "EHKOAI · Click to pause YouTube updates"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "topics.js",
+        "captions.js",
+        "player.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  }
+}

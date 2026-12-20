@@ -1,0 +1,28 @@
+EHKOAI third-party notices
+
+Local inference runtime
+llama.cpp b13520 by the ggml authors, MIT License.
+https://github.com/ggml-org/llama.cpp/releases/tag/b13520
+https://github.com/ggml-org/llama.cpp/blob/b13520/LICENSE
+
+llama-cpp-MIT.txt reproduces the upstream license.
+llama-cpp-embedded-notices.txt reproduces the notices embedded in the
+Windows release for llama.cpp, Wuffs, LLVM OpenMP, shaderc, jsonhpp,
+BoringSSL and cpp-httplib. The OpenMP notice also ships in the runtime.
+llama-cpp-additional-notices.txt includes the release source notices for
+hash utilities and chat UI components, with paths relative to the release.
+https://github.com/ggml-org/llama.cpp/tree/b13520
+
+Local model
+Qwen3-4B-Instruct-2507 by the Qwen team, Apache License 2.0.
+Copyright 2024 Alibaba Cloud
+https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE
+
+Unsloth converted and quantized the model to GGUF. The distributed
+Q4_K_M file is unmodified from Unsloth's release. The model and its
+quantized version use the license reproduced in Qwen-Apache-2.0.txt.
+https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF
+File Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+Revision a06e946bb6b655725eafa393f4a9745d460374c9
+SHA-256 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
