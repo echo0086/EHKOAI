@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.4.1.0")]
+[assembly:AssemblyVersion("2.4.2.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -233,7 +233,7 @@ partial class PanelApp {
                 Label("Origin","Focus an eligible app on the selected display.");
             }else{
                 Label("Phrase",info[9]);
-                Label("Origin",(info[8]=="kickAI"?"Kick + AI":info[8]=="kick"?"Kick":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8]=="youtube"?"YouTube":info[8]=="local"?"AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recap:kick.")?"Kick recap":info[8].StartsWith("recapAI:")?"Twitch recap + AI":info[8].StartsWith("recap:")?"Twitch recap":"Phrase library")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime);
+                Label("Origin",(info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="kick"?"Kick":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8]=="youtube"?"YouTube":info[8]=="local"?"AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recap:kick.")?"Kick recap":info[8].StartsWith("recapAI:")?"Twitch recap + AI":info[8].StartsWith("recap:")?"Twitch recap":"Phrase library")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime);
             }
             if(state=="Panel in focus")note="Switch back to an app to continue updating.";
             if(state=="Waiting for display")note="Focus a window on the selected monitor to resume.";

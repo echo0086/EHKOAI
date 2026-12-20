@@ -2,14 +2,23 @@
 function ehkoCaptionTracker(terms){
   const dictionary=new Map(terms.map((t,i)=>[t,i]));
   const seen=new Map();
-  let videoId="", primary=-1, lockUntil=0, prev=new Set(), lastAt=0;
-  function clear(){seen.clear();prev.clear();videoId="";primary=-1;lockUntil=0;lastAt=0}
-  function read(area,video,id){
+  let videoId="", primary=-1, lockUntil=0, prev=new Set(), lastAt=0, lastCue=0;
+  function clear(){seen.clear();prev.clear();videoId="";primary=-1;lockUntil=0;lastAt=0;lastCue=0}
+  function read(area,video,id,kick=false){
     const now=Date.now();
     if(id!==videoId || now-lastAt>45000){clear();videoId=id}
     lastAt=now;
-    const button=area.querySelector('.ytp-subtitles-button');
-    let text="";
+    const button=kick?null:area.querySelector('.ytp-subtitles-button');
+    let text="",showing=false;
+    if(kick&&area){
+      // Only subtitle renderers inside this player, never comments or page text.
+      for(const node of area.querySelectorAll('[class~="@container/captions"], .vjs-text-track-display .vjs-text-track-cue, .plyr__captions .plyr__caption, .shaka-text-container, [data-testid="player-captions"], [data-testid="player-subtitles"], [data-a-target="player-captions"]')){
+        if(!node.getClientRects().length||node.closest('[hidden],[aria-hidden="true"],[role="log"]'))continue;
+        const visible=node.innerText??node.textContent??"";
+        text+=" "+visible.slice(0,512);
+        if(text.length>=1024)break;
+      }
+    }
     if(button && button.getAttribute("aria-pressed")!=="true"){clear();return []}
     if(button){
       for(const node of area.querySelectorAll(".ytp-caption-window-container .ytp-caption-segment, .caption-window .ytp-caption-segment")){
@@ -19,9 +28,13 @@ function ehkoCaptionTracker(terms){
     }
     if(!text.trim())for(const track of Array.from(video.textTracks||[])){
       if(track.mode!=="showing" || !["subtitles","captions"].includes(track.kind))continue;
+      if(kick&&track.language&&!/^en(?:g)?(?:-|$)/i.test(track.language))continue;
+      showing=true;
       for(const cue of Array.from(track.activeCues||[]).slice(0,4))text+=" "+String(cue.text||"").slice(0,256);
     }
-    if(!button&&!text.trim()){clear();return []}
+    if(kick&&text.trim())lastCue=now;
+    // Kick removes its overlay in pauses between cues.
+    if(!button&&!text.trim()&&!(kick&&(showing||now-lastCue<15000))){clear();return []}
     const hits=new Set();
     for(const part of text.slice(0,1024).toLowerCase().split(/[^a-z\s-]+/)){
       const words=part.trim().split(/[\s-]+/);
@@ -51,5 +64,5 @@ function ehkoCaptionTracker(terms){
     }
     return selected;
   }
-  return {read,clear};
+  return {read,clear,recent:()=>lastCue>0&&Date.now()-lastCue<15000};
 }

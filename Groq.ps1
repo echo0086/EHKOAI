@@ -24,7 +24,10 @@ function Get-GroqSummary($pool,$recapCode,$clues,$game,$speech,$ytTerms){
         $s+=' Topic: '+$pool.Split('-')[1]+'.'
     }
     if($game -and $game -notmatch $avoid -and $kind -eq 'stream'){$s+=' Game: '+[EhkoRecap]::SafeGame($game)+'.'}
-    if($speech -and $speech -notmatch $avoid -and $kind -eq 'stream'){$s+=" Caption topic: $speech."}
+    if($speech -and $speech -notmatch $avoid -and $kind -eq 'stream'){
+        $s+=" Caption topic: $speech. Never quote speech."
+        if($recapCode -ge 0){$s+=" Connect the caption topic with the chat reaction in one punchline."}
+    }
     if(($kind -eq 'video' -or $script:youtubePlaying) -and $ytTerms -and $ytTerms -notmatch $avoid -and $ytTerms.Split(',')[0] -match '^[a-z ]{3,40}$'){$s+=' Main subject: '+$ytTerms.Split(',')[0]+'.'}
     return $s
 }

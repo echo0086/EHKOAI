@@ -341,7 +341,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 }
             }
             $speech=''
-            if($specificity -gt 0 -and $Caption -and $pool -like 'stream*' -and $Caption -in [CaptionSignal]::Subjects){
+            $kickStream=$script:recapPage.Kick -and $recapPage.Channel -like 'kick.*'
+            if($kickStream -and $recapCode -lt 0){$key+="|channel:"+$recapPage.Channel}
+            $kickSpeech=$kickStream -and $Caption -and $Caption -ceq $recapPage.Topic -and $Caption -cmatch '^[a-z ]{3,40}$' -and $Caption -notmatch $avoid
+            if($specificity -gt 0 -and $Caption -and $pool -like 'stream*' -and ($kickSpeech -or (!$kickStream -and $Caption -in [CaptionSignal]::Subjects))){
                 $speech=$Caption
                 $key+="|cc:$speech"
             }
@@ -435,7 +438,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 }elseif($background){
                     $description+=" Game background: $gameName. $background Use a relevant detail for wordplay."
                 }
-                if($speech){$description+=" Streamer caption topic: $speech. Connect this with the audience reaction. Never quote speech."}
+                if($speech){
+                    $description+=" Streamer caption topic: $speech. Never quote speech."
+                    if($recapCode -ge 0){$description+=" Connect this with the audience reaction in one punchline."}
+                }
                 if($ytTerms){
                     $description+=" Include "+$ytTerms.Split(',')[0]+" in each joke. Never quote speech."
                 }

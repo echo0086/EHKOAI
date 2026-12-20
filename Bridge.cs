@@ -16,9 +16,10 @@ public sealed class KickView : IDisposable {
     public static bool Valid(string slug){
         return !String.IsNullOrEmpty(slug)&&System.Text.RegularExpressions.Regex.IsMatch(slug,@"\A[a-z0-9_-]{1,25}\z")&&!System.Text.RegularExpressions.Regex.IsMatch(slug,@"porn|nsfw|gambling|casino|onlyfans|sexual|erotic|nudity|adultonly");
     }
-    public void Publish(string display,string slug,bool focused,int level,int streak,int progress=-1){
+    public void Publish(string display,string slug,bool focused,int level,int streak,int progress=-1,string topic="",bool cue=false){
         view.Write(0,0L);if(!Valid(slug))return;
-        var data=Encoding.UTF8.GetBytes(display+"\n"+slug+"\n"+(focused?"1":"0")+"\n"+Stat(level)+"\n"+Stat(streak)+"\n"+(progress<0||progress>100?-1:progress));
+        if(!System.Text.RegularExpressions.Regex.IsMatch(topic??"",@"\A[a-z ]{3,40}\z"))topic="";
+        var data=Encoding.UTF8.GetBytes(display+"\n"+slug+"\n"+(focused?"1":"0")+"\n"+Stat(level)+"\n"+Stat(streak)+"\n"+(progress<0||progress>100?-1:progress)+"\n"+topic+"\n"+(cue?"1":"0"));
         if(data.Length>950)return;
         view.Write(8,data.Length);view.WriteArray<byte>(12,data,0,data.Length);
         Thread.MemoryBarrier();view.Write(0,DateTime.UtcNow.Ticks);
@@ -32,7 +33,9 @@ public sealed class KickView : IDisposable {
                 var data=new byte[len];v.ReadArray<byte>(12,data,0,len);
                 var a=Encoding.UTF8.GetString(data).Split('\n');
                 int l,s,p;
-                if(a.Length==6&&Int32.TryParse(a[5],out p)&&p>=-1&&p<=100&&a[0]==display&&Valid(a[1])&&stamp==v.ReadInt64(0)&&Int32.TryParse(a[3],out l)&&Int32.TryParse(a[4],out s)&&l==Stat(l)&&s==Stat(s))return a;
+                if(a.Length==6)Array.Resize(ref a,7);
+                if((a.Length==7||a.Length==8)&&!System.Text.RegularExpressions.Regex.IsMatch(a[6]??"",@"\A[a-z ]{3,40}\z"))a[6]="";
+                if((a.Length==7||a.Length==8)&&Int32.TryParse(a[5],out p)&&p>=-1&&p<=100&&a[0]==display&&Valid(a[1])&&stamp==v.ReadInt64(0)&&Int32.TryParse(a[3],out l)&&Int32.TryParse(a[4],out s)&&l==Stat(l)&&s==Stat(s))return a;
             }
         }catch{}
         return null;

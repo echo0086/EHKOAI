@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 class YouTubeHost {
     const string Origin="chrome-extension://dknjjgkckadeajchlplicmgkmohgocdn/";
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
-    public sealed class Video {public int streak=-1,level=-1,progress=-1; public bool focus; public int remaining=-1; public string id; public string title; public string channel; public int[] topics; public bool live; public int x; public int y;}
+    public sealed class Video {public int streak=-1,level=-1,progress=-1; public bool cue; public bool focus; public int remaining=-1; public string id; public string title; public string channel; public int[] topics; public bool live; public int x; public int y;}
     public sealed class Report {public Video[] playing,kick;}
     static Video Pick(Report report,EhkoSettings cfg){
         if(!cfg.Titles||cfg.Paused||report==null||report.playing==null||report.playing.Length>12)return null;
@@ -61,10 +61,11 @@ class YouTubeHost {
                         chosen=Pick(report,cfg);
                         stream=Pick(new Report{playing=report.kick},cfg);
                     }catch{}
-                    kick.Publish(display,stream==null?"":stream.title,stream!=null&&stream.focus,stream==null?-1:stream.level,stream==null?-1:stream.streak,stream==null?-1:stream.progress);
+                    string kickTopic=Resolve(stream,terms).Split(',')[0];
+                    kick.Publish(display,stream==null?"":stream.title,stream!=null&&stream.focus,stream==null?-1:stream.level,stream==null?-1:stream.streak,stream==null?-1:stream.progress,kickTopic,stream!=null&&stream.cue);
                     string cues=Resolve(chosen,terms);
                     feed.Publish(chosen==null?"":chosen.title,chosen!=null&&chosen.live,display,cues,chosen==null?"":chosen.channel,chosen==null?"":chosen.id,chosen==null||chosen.live?-1:chosen.remaining);
-                    var reply=Encoding.UTF8.GetBytes(json.Serialize(new {kick=stream!=null,active=chosen!=null,captions=cues.Length>0}));
+                    var reply=Encoding.UTF8.GetBytes(json.Serialize(new {cue=stream!=null&&stream.cue,kick=stream!=null,active=chosen!=null,captions=cues.Length>0||kickTopic.Length>0}));
                     output.Write(reply.Length);output.Write(reply);output.Flush();
                 }
             }

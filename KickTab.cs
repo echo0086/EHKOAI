@@ -279,6 +279,7 @@ partial class PanelApp {
                 string game=games[n];
                 lines.Add(n+(game==""?"":" · "+game)+"\n"+desc);
                 if(n!=selected)continue;
+                if(sharing&&view.Length>6&&!String.IsNullOrEmpty(view[6]))desc+=" • Caption topic available";
                 if(sharing){
                     try{
                         int style=prefs.Choose(n,mood,turns.ContainsKey(n)?turns[n]:0,chat.LearnedStyle());

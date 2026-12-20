@@ -10210,7 +10210,8 @@ function Get-KickPool($view){
     if(!$view){return}
     $channel='kick.'+$view[1]
     if(![EhkoRecap]::Sharing($channel)){return}
-    $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero}
+    $topic=if($specificity -gt 0 -and $view.Count -gt 6 -and $view[6] -and $view[6] -notmatch $avoid){$view[6]}else{''}
+    $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero;Topic=$topic}
     $game=[EhkoRecap]::Game($channel)
     if($game){return Get-TwitchGamePool $game}
     return 'stream'
@@ -10397,7 +10398,7 @@ while ($true) {
             if($script:fullscreenGame -and $specificity -eq 2){$script:spotTopic=$script:fullscreenGame.Name}
             if($recapPage -and $specificity -gt 0){$script:spotTopic=$twitchGame}
             $theme=if($recapPage){[EhkoRecap]::Read($recapPage.Channel)}else{-1}
-            $captionTopic=if($recapPage.Embedded -and $specificity -gt 0){$recapPage.Topic}else{''}
+            $captionTopic=if(($recapPage.Embedded -or $recapPage.Kick) -and $specificity -gt 0){$recapPage.Topic}else{''}
             $preferAI=$options.AI -and !$gameBlocked
             if($preferAI -and !$grace){$grace=[Diagnostics.Stopwatch]::StartNew()}
             $script:ytCue=''
@@ -10460,7 +10461,10 @@ while ($true) {
             }
             if($theme -ge 0 -and [EhkoRecap]::Read($recapPage.Channel) -ne $theme){Wait-ForControl 1;continue}
             if($theme -ge 0 -and $clues -and [EhkoRecap]::Hints($recapPage.Channel,$theme) -ne $clues){Wait-ForControl 1;continue}
-            if($captionTopic){
+            if($captionTopic -and $recapPage.Kick -and $source -in 'local','recapAI'){
+                $stillPlaying=[KickView]::Read($options.Display)
+                if(!$stillPlaying -or ('kick.'+$stillPlaying[1]) -cne $recapPage.Channel -or $stillPlaying[6] -cne $captionTopic){Wait-ForControl 1;continue}
+            }elseif($captionTopic -and !$recapPage.Kick){
                 $stillPlaying=[CaptionSignal]::Read()
                 if(!$stillPlaying -or $stillPlaying[0] -ne $recapPage.Channel -or $stillPlaying[2] -ne $captionTopic){Wait-ForControl 1;continue}
             }
@@ -10492,6 +10496,8 @@ while ($true) {
                 if ($source -in 'local','recapAI') { $aiCount++ }
                 $shownSource=if($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
                 if($recapPage.Kick -and $theme -lt 0){$shownSource=if($source -eq 'local'){'kickAI'}else{'kick'}}
+                if($recapPage.Kick -and $captionTopic -and $source -eq 'recapAI'){$shownSource=$shownSource.Replace('recapAI:','recapAICC:')}
+                if($recapPage.Kick -and $captionTopic -and $source -eq 'local'){$shownSource='kickCC'}
                 if($script:youtubePlaying){$shownSource=if($source -eq 'local' -and $script:ytCue){'youtubeCC'}elseif($source -eq 'local'){'youtubeAI'}else{'youtube'}}
                 if($source -eq 'recapAI' -and $generatedMood -and $specificity -gt 0){$shownSource+=':'+$generatedMood}
                 $shown=$phrase

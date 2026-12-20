@@ -1,4 +1,4 @@
-﻿# EHKOAI 2.4.1
+﻿# EHKOAI 2.4.2
 
 [Official website](https://manicformania.com/) · [Setup guide](https://manicformania.com/#setup) · [FAQ](https://manicformania.com/#faq)
 
@@ -26,7 +26,9 @@ In **Kick**, enter up to ten public channel slugs separated by commas or enable 
 
 The official Kick integration uses an app subscription for public chat, so saved channel recaps can run without open tabs while EHKOAI is connected. The EHKOAI relay processes public chat and temporarily buffers filtered text for the desktop. It does not store chat author IDs. Only recent messages are fetched. The desktop builds rolling ten-minute summaries. Sharing a Kick recap in Discord is optional. Groq, if enabled, can receive selected topics and game clues.
 
-For playback detection, reload **EHKOAI · YouTube and Kick** version 1.3.1 in Chrome, allow access on kick.com, refresh the playing stream and turn on public page titles in EHKOAI. A foreground Kick player can auto-add the channel. Background playback is supported. Spot On includes the channel and game when available. Open your Kick avatar menu during playback to refresh progress toward the next level and the daily reward claim streak. A dash means a value was unavailable. The extension reads these two labels from your own open profile menu. Those numbers stay on the PC. The Twitch caption player is Twitch-only.
+For playback detection, reload **EHKOAI · YouTube and Kick** version 1.4.0 in Chrome, allow access on kick.com, refresh the playing stream and turn on public page titles in EHKOAI. A foreground Kick player can auto-add the channel. Background playback is supported. Spot On includes the channel and game when available. Open your Kick avatar menu during playback to refresh progress toward the next level and the daily reward claim streak. A dash means a value was unavailable. The extension reads these two labels from your own open profile menu. Those numbers stay on the PC. The Twitch caption player is Twitch-only.
+
+For Kick, enable CC in the player and turn on **Use Kick recaps for Discord status**. In Balanced or Spot On, displayed English caption topics can inform local or Groq AI alongside chat reactions and the game. The extension matches supported text tracks and player caption overlays locally. Only catalog IDs leave the tab for caption processing. Groq receives a screened topic if enabled. No audio is captured. Burned-in subtitles cannot be read. Turn off **Kick caption topics** in extension options to keep using chat alone. The activity source shows **Kick chat + captions + AI** after Discord confirms a combined joke.
 
 ## Optional Groq Free
 

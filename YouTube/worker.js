@@ -1,5 +1,5 @@
 const tabs=new Map();
-let cc=false, enabled=false, native=null, retry=0, seq=0, monitor=null;
+let cc=false,kickCC=false, enabled=false, native=null, retry=0, seq=0, monitor=null;
 function badge(text, title) {
   chrome.action.setBadgeText({text});
   chrome.action.setTitle({title:"EHKOAI · "+title});
@@ -18,7 +18,7 @@ function publish() {
     });
     link.onMessage.addListener(msg=>{
       if(native!==link)return;
-      badge(!enabled?"OFF":msg.captions?"CC":msg.active||msg.kick?"ON":"",!enabled?"Click to resume":msg.captions?"Caption topics available · Click to pause":msg.active?"Reporting playback · Click to pause":"Waiting for playback · Click to pause");
+      badge(!enabled?"OFF":msg.captions?"CC":msg.cue?"TXT":msg.active||msg.kick?"ON":"",!enabled?"Click to resume":msg.captions?"Caption topics available · Click to pause":msg.cue?"Kick captions detected · Waiting for a topic":msg.active||msg.kick?"Reporting playback · Click to pause":"Waiting for playback · Click to pause");
     });
   }
   if(!native)return;
@@ -28,11 +28,11 @@ function publish() {
     .slice(0,12).map(x=>({remaining:Number.isSafeInteger(x.data.remaining)?x.data.remaining:-1,id:/^[\w-]{11}$/.test(x.data.id)?x.data.id:"",title:x.data.title,channel:typeof x.data.channel==="string"?x.data.channel.slice(0,60):"",live:x.data.live,x:x.data.x,y:x.data.y,topics:cc?x.data.topics:[]})):[];
   const kick=enabled?[...tabs.values()].filter(x=>x.kick&&x.data&&Date.now()-x.seen<13000)
     .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||b.order-a.order).slice(0,10)
-    .map(({data:d})=>({title:d.channel,x:d.x,y:d.y,focus:!!d.focus,level:d.level,progress:d.progress,streak:d.streak})):[];
+    .map(({data:d})=>({title:d.channel,cue:kickCC&&d.cue===true,topics:kickCC&&Array.isArray(d.topics)?d.topics.filter(Number.isInteger).slice(0,3):[],x:d.x,y:d.y,focus:!!d.focus,level:d.level,progress:d.progress,streak:d.streak})):[];
   native.postMessage({playing:list,kick});
 }
 function request() {
-  for(const p of tabs.keys()){try{p.postMessage({enabled,cc})}catch{}}
+  for(const p of tabs.keys()){try{p.postMessage({enabled,cc,kickCC})}catch{}}
   publish();
 }
 chrome.runtime.onConnect.addListener(port=>{
@@ -51,14 +51,19 @@ chrome.runtime.onConnect.addListener(port=>{
     if(!tabs.size){clearInterval(monitor);monitor=null}
   });
   if(!monitor)monitor=setInterval(request,5500);
-  port.postMessage({enabled,cc});
+  port.postMessage({enabled,cc,kickCC});
 });
 chrome.action.onClicked.addListener(async()=>{
   enabled=!enabled;
   if(!enabled)for(const tab of tabs.values())tab.data=null;
   await chrome.storage.local.set({enabled});request();
 });
-chrome.storage.local.get({enabled:true,captions:true}).then(pref=>{enabled=pref.enabled;cc=pref.captions;request()});
+chrome.storage.local.get({enabled:true,captions:true,kickCaptions:true}).then(pref=>{enabled=pref.enabled;cc=pref.captions;kickCC=pref.kickCaptions===true;request()});
 chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==="local" && changes.kickCaptions){
+    kickCC=changes.kickCaptions.newValue===true;
+    for(const tab of tabs.values())if(tab.kick&&tab.data)tab.data.topics=[];
+    request();
+  }
   if(area==="local" && changes.captions){cc=changes.captions.newValue===true;request()}
 });
