@@ -10084,7 +10084,7 @@ function Test-StatusWindow {
     }
     if($script:youtubePlaying){
         $now=[YouTubeInput]::Read()
-        return ($options.Titles -and !$options.Paused -and $now -and $now[0] -eq $options.Display -and $now[1] -eq $script:youtubePlaying[1] -and $now[2] -ceq $script:youtubePlaying[2] -and ($specificity -ne 2 -or $now[4] -ceq $script:youtubePlaying[4]))
+        return ($options.Titles -and !$options.Paused -and $now -and $now[0] -eq $options.Display -and $now[1] -eq $script:youtubePlaying[1] -and $now[2] -ceq $script:youtubePlaying[2] -and $now[5] -ceq $script:youtubePlaying[5] -and ($specificity -ne 2 -or $now[4] -ceq $script:youtubePlaying[4]))
     }
     if($recapPage){return Test-RecapPage $recapPage}
     return [PhraseWindow]::ActiveOnSelected($script:sampleWindow)
@@ -10434,10 +10434,6 @@ while ($true) {
             }
             if($theme -ge 0 -and [EhkoRecap]::Read($recapPage.Channel) -ne $theme){Wait-ForControl 1;continue}
             if($theme -ge 0 -and $clues -and [EhkoRecap]::Hints($recapPage.Channel,$theme) -ne $clues){Wait-ForControl 1;continue}
-            if($script:ytCue -and $source -eq 'local'){
-                $latest=[YouTubeInput]::Read()
-                if(!$latest -or $latest.Count -lt 4 -or $script:ytCue -notin $latest[3].Split(',')){Wait-ForControl 1;continue}
-            }
             if($captionTopic){
                 $stillPlaying=[CaptionSignal]::Read()
                 if(!$stillPlaying -or $stillPlaying[0] -ne $recapPage.Channel -or $stillPlaying[2] -ne $captionTopic){Wait-ForControl 1;continue}
@@ -10458,6 +10454,11 @@ while ($true) {
                     Confirm-EhkoJoke $joke
                     $refill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
                 }
+                $videoRefill=$false
+                if($script:youtubePlaying -and $source -eq 'local' -and $script:pendingSlot){
+                    Confirm-EhkoJoke $candidate
+                    $videoRefill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
+                }
                 $last=$phrase
                 if($theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
                 else{$script:sharedPage=$null}
@@ -10469,6 +10470,12 @@ while ($true) {
                 $shown=$phrase
                 $lastSeen=[DateTime]::UtcNow.Ticks
                 $engineState='Connected'
+                if($videoRefill -and (Test-StatusWindow)){
+                    try{
+                        Set-EhkoHint $script:youtubePlaying[2]
+                        $null=Select-EhkoPhrase -RefillOnly $pool $last -NoLibrary
+                    }catch{}finally{$script:titleHint='';$script:originalHeadline=''}
+                }
                 if($refill -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
                     # Start a refill during the display interval. The next send rechecks the live context.
                     try{$null=Select-EhkoPhrase -RefillOnly 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}

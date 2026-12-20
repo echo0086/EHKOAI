@@ -4,8 +4,25 @@ $script:aiRoot=$PSScriptRoot
 $script:aiReady=$false
 $script:batch=$null
 $script:cache=@{}
+# The public video ID is local-only. Encode case for PowerShell's case-insensitive keys.
+function Get-EhkoVideoKey($video){
+    $identity=if($video.Count -ge 6 -and $video[5]){"id|"+$video[5]}else{"title|"+$video[2]+"|"+$video[4]}
+    return "yt|$specificity|"+[BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($identity))
+}
 $script:phraseLimit=20
 $script:refillAt=5
+# Budget from wall-clock playback time. A refill follows a confirmed send, so its first
+# opportunity is one interval away. Reserve time for generation and a readable last line.
+function Get-EhkoVideoBudget($video,[int]$queued,[int]$interval,[bool]$refill){
+    if($video[1] -eq '1'){return $phraseLimit}
+    if($video.Count -lt 7 -or [int]$video[6] -lt 0){return [Math]::Max(0,2-$queued)}
+    $left=[int]$video[6]
+    $step=[Math]::Max(1,$interval)
+    $first=if($refill){[Math]::Max(15,$step)}else{15}
+    if($left -lt ($first+8)){return 0}
+    $slots=1+[Math]::Floor(($left-$first-8)/$step)
+    return [int][Math]::Max(0.0,[Math]::Min([double]$phraseLimit,$slots)-$queued)
+}
 function Get-EhkoQueued {
     $total=0
     foreach($q in $cache.Values){$total+=$q.Count}
@@ -65,7 +82,7 @@ function Set-EhkoHint([string]$headline) {
 function Test-EhkoPause([string]$pool,[int]$load,[long]$available) {
     return ($pool -in 'hold','wander' -or $load -ge 55 -or $available -lt 8192 )
 }
-function Start-EhkoBatch([string]$context,[string]$key) {
+function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20) {
     $exe="$aiRoot\runtime\llama-completion.exe"
     $model="$aiRoot\Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
     if(!(Test-Path -LiteralPath $model)){throw 'Missing model'}
@@ -86,7 +103,8 @@ function Start-EhkoBatch([string]$context,[string]$key) {
     $prompt="$context. Use $style. Three funny statuses, one per line, 5-8 words each. Family friendly. No labels, names or links."
     if($key.StartsWith('yt|')){
         $si.Arguments=$si.Arguments.Replace(' -n 72 ',' -n 40 ')
-        $prompt="$context. Two funny reactions with $style, 5-8 words per line. Family friendly. No labels, names or links."
+        $budget=[Math]::Min(2,$budget)
+        $prompt="$context. Write $budget funny reactions with $style, 5-8 words per line. Family friendly. No labels, names or links."
     }
     if($key.StartsWith('recap|')){
         $prompt="$context Write two blunt funny reactions naming the specific issue above. Avoid generic crowd jokes, invented events or dialogue. One per line, 6-9 words. No labels, names or links. Family friendly."
@@ -126,7 +144,7 @@ function Start-EhkoBatch([string]$context,[string]$key) {
         $stderr=$p.StandardError.ReadToEndAsync()
         $p.StandardInput.WriteLine($prompt)
         $p.StandardInput.Close()
-        $script:batch=@{proc=$p;reader=$stream;seen=0;wake=$false;output=$stdout;errors=$stderr;key=$key;started=[datetime]::UtcNow;title=$originalHeadline}
+        $script:batch=@{budget=$budget;proc=$p;reader=$stream;seen=0;wake=$false;output=$stdout;errors=$stderr;key=$key;started=[datetime]::UtcNow;title=$originalHeadline}
     } catch {
         try{if(!$p.HasExited){$p.Kill()}}catch{}
         $p.Dispose()
@@ -197,7 +215,7 @@ function Update-EhkoBatch {
             if($complete.Length -gt $batch.seen){
                 $batch.seen=$complete.Length
                 Save-EhkoLines $complete
-                if($batch.ready -ge 3){Stop-EhkoBatch}
+                if($batch.ready -ge 3 -or ($batch.budget -and $batch.ready -ge $batch.budget)){Stop-EhkoBatch}
             }
             return
         }
@@ -216,7 +234,7 @@ function Update-EhkoBatch {
 function Confirm-EhkoJoke([string]$line){
     if(!$line -or !$script:pendingSlot){return}
     $queue=$cache[$script:pendingSlot]
-    if($queue -and $queue.Count -and $queue.Peek() -ceq $line){[void]$queue.Dequeue()}
+    if($queue -and $queue.Count -and $queue.Peek().TrimStart() -ceq $line){[void]$queue.Dequeue()}
     $recent.Enqueue($line)
     if($recent.Count -gt 50){[void]$recent.Dequeue()}
     $script:pendingSlot=''
@@ -261,9 +279,14 @@ function Save-EhkoLines([string]$raw){
                 if($free -le 0){return}
                 if(!$cache.ContainsKey($slot)){$cache[$slot]=[Collections.Generic.Queue[string]]::new()}
                 foreach($item in $lines){
-                    if($free -le 0 -or (!$batch.cloud -and $batch.accepted.Count -ge 3)){break}
+                    if($free -le 0 -or ($batch.budget -and $batch.accepted.Count -ge $batch.budget) -or (!$batch.cloud -and $batch.accepted.Count -ge 3)){break}
                     if($batch.accepted.ContainsKey($item) -or $item -in $cache[$slot]){continue}
-                    $cache[$slot].Enqueue($item)
+                    # A leading tab marks caption provenance. Screened jokes cannot contain tabs.
+                    if($slot.StartsWith('yt|')){
+                        if(("`t"+$item) -in $cache[$slot]){continue}
+                        if($batch.key -match '\|sub:'){$cache[$slot].Enqueue("`t"+$item)}
+                        else{$cache[$slot].Enqueue($item)}
+                    }else{$cache[$slot].Enqueue($item)}
                     $batch.accepted[$item]=$true
                     $free--
                     $batch.wake=$true
@@ -285,9 +308,8 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             $creatorHint=''
             $ytTerms=''
             if($script:youtubePlaying -and $recapCode -lt 0){
-                $key="yt|$key"
+                $key=Get-EhkoVideoKey $youtubePlaying
                 if($specificity -eq 2 -and $youtubePlaying.Count -ge 5 -and $youtubePlaying[4]){
-                    $key+="|owner:"+$youtubePlaying[4]
                     if(('GameContext' -as [type]) -and ('YouTubeInput' -as [type]) -and $youtubePlaying[4] -notmatch $avoid -and [YouTubeInput]::SafeChannel($youtubePlaying[4])){
                         $themes=[GameContext]::Creator($youtubePlaying[4])
                         if($null -eq $themes){$script:waitingForGame=$true;return ''}
@@ -296,12 +318,6 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 }
                 if($specificity -gt 0 -and $youtubePlaying.Count -gt 3 -and $youtubePlaying[3] -and $youtubePlaying[3] -notmatch $avoid){
                     $ytTerms=$youtubePlaying[3]
-                    $baseKey=$key
-                    $key+="|sub:"+$ytTerms.Split(',')[0]
-                    foreach($term in $ytTerms.Split(',')){
-                        $candidateKey=$baseKey+'|sub:'+$term
-                        if($cache[$candidateKey] -and $cache[$candidateKey].Count){$key=$candidateKey;break}
-                    }
                 }
             }
             if($recapCode -ge 0){$key="recap|$recapCode"}
@@ -330,6 +346,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 $key+="|cc:$speech"
             }
             $modelKey=$key
+            if($ytTerms){$modelKey+="|sub:"+$ytTerms.Split(',')[0]}
             if($DeliveryChannel -and $recapCode -ge 0){
                 # Only the leading subject enters this prompt. Mood and style can drift during inference.
                 $anchor=if($specificity -gt 0 -and $Clues){$Clues.Split(',')[0]}else{''}
@@ -352,18 +369,31 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                         $script:source='local'
                         return $joke
                     }
+                    if($key.StartsWith('yt|')){
+                        $entry=$cache[$key].Peek()
+                        $joke=$entry.TrimStart()
+                        if($joke -eq $previous -or $joke -in $recent){[void]$cache[$key].Dequeue();continue}
+                        $script:pendingSlot=$key
+                        $script:ytCue=$entry.StartsWith("`t")
+                        $script:source='local'
+                        return $joke
+                    }
                     $joke=$cache[$key].Dequeue()
                     if($joke -ne $previous -and $joke -notin $recent){
                         $recent.Enqueue($joke)
                         if($recent.Count -gt 50){[void]$recent.Dequeue()}
                         $script:source='local'
-                        if($key -match '\|sub:([a-z ]+)$'){$script:ytCue=$Matches[1]}
                         if($recapCode -ge 0){$script:generatedTopic=$topicLabels[$key];$script:generatedMood=$moodLabels[$key]}
                         if($batch -or $cache[$key].Count -gt $refillAt -or $recapCode -ge 0){return $joke}
                         $picked=$joke
                         break
                     }
                 }
+            }
+            $budget=$phraseLimit
+            if($key.StartsWith('yt|')){
+                $budget=Get-EhkoVideoBudget $youtubePlaying $cache[$key].Count $intervalSeconds ([bool]$RefillOnly)
+                if(!$budget){return ''}
             }
             $now=[datetime]::UtcNow
             if(!$batch -and $now -ge $nextRun -and $now -ge $cooldowns[$key] -and (Test-EhkoRefill $key) -and !(Test-EhkoPause $pool ([EhkoCpu]::Load()) ([EhkoCpu]::FreeMB()))) {
@@ -415,8 +445,8 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     if($summary){$summary+=$creatorHint}
                 }
                 if($playing){$summary=$description}
-                if(!(Start-GroqFree $summary $description $modelKey $key)){
-                    Start-EhkoBatch $description $modelKey
+                if(!(Start-GroqFree $summary $description $modelKey $key $budget)){
+                    Start-EhkoBatch $description $modelKey $budget
                     if($batch){$batch.slot=$key}
                 }
             }

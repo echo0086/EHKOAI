@@ -29,7 +29,9 @@
       ? "ytd-channel-name a, .ytReelChannelBarViewModelChannelName a, #channel-name a, yt-reel-channel-bar-view-model a[href^='/@']"
       : "ytd-watch-metadata #owner #channel-name a, #upload-info #channel-name a, ytd-video-owner-renderer #channel-name a");
     const channel=(owner?.textContent||"").replace(/\s+/g," ").trim().replace(/^@/,"");
-    return {title, channel:channel.length<=60?channel:"", live, topics:cc?captions.read(area,video,id):[], focus:document.hasFocus() && !document.hidden,
+    const remaining=!live && Number.isFinite(video.duration) && video.playbackRate>0
+      ? Math.max(0,Math.min(2147483647,Math.floor((video.duration-video.currentTime)/video.playbackRate))) : -1;
+    return {remaining, id, title, channel:channel.length<=60?channel:"", live, topics:cc?captions.read(area,video,id):[], focus:document.hasFocus() && !document.hidden,
       visible:!document.hidden, sound:!video.muted && video.volume > 0,
       x:Math.round(screen.availLeft+screen.availWidth/2),y:Math.round(screen.availTop+screen.availHeight/2)};
   }
@@ -54,7 +56,7 @@
     try{if(!sample())captions.clear()}catch{captions.clear()}
   },true);
   document.addEventListener("seeking",()=>{captions.clear();report()},true);
-  for(const name of ["playing","pause","ended","volumechange","visibilitychange","loadedmetadata","seeked"])
+  for(const name of ["playing","pause","ended","volumechange","visibilitychange","loadedmetadata","seeked","ratechange"])
     document.addEventListener(name,report,true);
   for(const name of ["focus","blur","resize"]) window.addEventListener(name,report);
   document.addEventListener("yt-navigate-start",()=>{navigating=true;report()});
