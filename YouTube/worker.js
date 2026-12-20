@@ -8,7 +8,7 @@ function badge(text, title) {
 function publish() {
   if (!tabs.size) {
     const old=native;native=null;old?.disconnect();
-    badge(enabled?"":"OFF",enabled?"Waiting for YouTube":"Click to resume");return;
+    badge(enabled?"":"OFF",enabled?"Waiting for playback":"Click to resume");return;
   }
   if (!native && Date.now()>=retry) {
     const link=native=chrome.runtime.connectNative("com.ehkoai.youtube");
@@ -18,28 +18,32 @@ function publish() {
     });
     link.onMessage.addListener(msg=>{
       if(native!==link)return;
-      badge(!enabled?"OFF":msg.captions?"CC":msg.active?"ON":"",!enabled?"Click to resume":msg.captions?"Caption topics available · Click to pause":msg.active?"Reporting playback · Click to pause":"Waiting for playback · Click to pause");
+      badge(!enabled?"OFF":msg.captions?"CC":msg.active||msg.kick?"ON":"",!enabled?"Click to resume":msg.captions?"Caption topics available · Click to pause":msg.active?"Reporting playback · Click to pause":"Waiting for playback · Click to pause");
     });
   }
   if(!native)return;
-  const list=enabled?[...tabs.values()].filter(x=>x.data && Date.now()-x.seen<13000)
+  const list=enabled?[...tabs.values()].filter(x=>!x.kick && x.data && Date.now()-x.seen<13000)
     .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||Number(b.data.sound)-Number(a.data.sound)||
        Number(b.data.visible)-Number(a.data.visible)||b.order-a.order)
     .slice(0,12).map(x=>({remaining:Number.isSafeInteger(x.data.remaining)?x.data.remaining:-1,id:/^[\w-]{11}$/.test(x.data.id)?x.data.id:"",title:x.data.title,channel:typeof x.data.channel==="string"?x.data.channel.slice(0,60):"",live:x.data.live,x:x.data.x,y:x.data.y,topics:cc?x.data.topics:[]})):[];
-  native.postMessage({playing:list});
+  const kick=enabled?[...tabs.values()].filter(x=>x.kick&&x.data&&Date.now()-x.seen<13000)
+    .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||b.order-a.order).slice(0,10)
+    .map(({data:d})=>({title:d.channel,x:d.x,y:d.y,focus:!!d.focus,level:d.level,progress:d.progress,streak:d.streak})):[];
+  native.postMessage({playing:list,kick});
 }
 function request() {
   for(const p of tabs.keys()){try{p.postMessage({enabled,cc})}catch{}}
   publish();
 }
 chrome.runtime.onConnect.addListener(port=>{
-  if(port.name!=="youtube" || port.sender?.tab?.incognito || port.sender?.frameId!==0 ||
-    !port.sender?.url?.startsWith("https://www.youtube.com/")){port.disconnect();return}
-  const tab={seen:0,data:null,order:0};tabs.set(port,tab);
+  const kick=port.name==="kick"&&/^https:\/\/(www\.)?kick\.com\//.test(port.sender?.url||"");
+  if(port.sender?.tab?.incognito || port.sender?.frameId!==0 ||
+    (!kick&&(port.name!=="youtube"||!port.sender?.url?.startsWith("https://www.youtube.com/")))){port.disconnect();return}
+  const tab={kick,seen:0,data:null,order:0};tabs.set(port,tab);
   port.onMessage.addListener(data=>{
     if(!tabs.has(port))return;
-    if(!enabled || !data || typeof data.title!=="string" || data.title.length>200) data=null;
-    if(data && (!tab.data || tab.data.title!==data.title || data.focus&&!tab.data.focus)) tab.order=++seq;
+    if(!enabled || !data || (kick?!/^[a-z0-9_-]{1,25}$/.test(data.channel||""):typeof data.title!=="string" || data.title.length>200)) data=null;
+    if(data && (!tab.data || data.channel!==tab.data.channel || data.title!==tab.data.title || data.focus&&!tab.data.focus)) tab.order=++seq;
     tab.seen=Date.now();tab.data=data;publish();
   });
   port.onDisconnect.addListener(()=>{

@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 . ./DiscordPhrases.ps1 -Preview|Out-Null
 Add-Type @"
 using System;
@@ -13,6 +13,7 @@ public class PhraseWindow {
  public static bool Fullscreen(IntPtr window){return full && window.ToInt32()==111;}
  public static uint GetWindowThreadProcessId(IntPtr w,out uint id){id=pid;return 1;}
 }
+public class KickView {public static string[] Read(string display){return null;}}
 public class CaptionSignal {public static string[] Read(){return null;}}
 public class YouTubeInput {public static string[] Read(){return null;}}
 public class EhkoRecap {public static string SafeGame(string game){return game;}}

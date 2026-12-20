@@ -78,7 +78,7 @@ function Publish-EhkoState {
         if($aiReady){foreach($q in $cache.Values){$queued+=$q.Count}}
         # Local dashboard selection is independent of the last Discord confirmation.
         $currentStream=''
-        if($recapPage -and $options.Titles -and !$options.Paused -and !$badSettings -and $recapPage.Channel -match '^[a-z0-9_]{1,25}$'){
+        if($recapPage -and $options.Titles -and !$options.Paused -and !$badSettings -and $recapPage.Channel -match '^(?:[a-z0-9_]{1,25}|kick\.[a-z0-9_-]{1,25})$'){
             if(Test-MonitoredPage $recapPage){$currentStream=$recapPage.Channel.ToLowerInvariant()}
         }
         $viewed='0'

@@ -28,6 +28,8 @@
 <Border CornerRadius="15" BorderBrush="#364563" BorderThickness="1">
 <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.7"><GradientStop Color="#10313C"/><GradientStop Color="#15243D" Offset=".55"/><GradientStop Color="#282147" Offset="1"/></LinearGradientBrush></Border.Background>
 <Grid MinHeight="132">
+<Border Name="KickBadges" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" Background="#112D2A" BorderBrush="#347B53" BorderThickness="1" CornerRadius="11" Padding="14,10" Visibility="Collapsed" ToolTip="Open your Kick profile menu while playing a stream to refresh level progress and daily reward streak.">
+<StackPanel><TextBlock Foreground="#8FFF63" FontWeight="Bold" FontSize="13">KICK · LEVEL PROGRESS</TextBlock><TextBlock Name="KickLevel" Foreground="#E3FFDE" FontWeight="SemiBold" FontSize="16" Margin="0,4"/><TextBlock Name="KickStreak" Foreground="#BBF2DB" FontSize="13"/></StackPanel></Border>
 <Canvas Name="Wave" Width="175" Height="94" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,21,0" IsHitTestVisible="False"/>
 <StackPanel Margin="23,17,194,18"><TextBlock Style="{StaticResource Heading}" Foreground="#72EFDD">LAST CONFIRMED ACTIVITY</TextBlock>
 <TextBlock Name="Phrase" FontSize="22" FontWeight="SemiBold" Margin="0,9,0,12" MinHeight="54" TextWrapping="Wrap"/>
@@ -36,7 +38,7 @@
 <Border Name="StreamCard" Visibility="Collapsed" Style="{StaticResource Card}" Background="#191B32" BorderBrush="#443A67" Margin="0,12,0,0" Padding="22,13">
 <StackPanel>
 <DockPanel>
-<TextBlock DockPanel.Dock="Left" Style="{StaticResource Heading}" Foreground="#C6ACFF" Margin="0,0,15,0">TWITCH RECAP</TextBlock>
+<TextBlock Name="StreamPlatform" DockPanel.Dock="Left" Style="{StaticResource Heading}" Foreground="#C6ACFF" Margin="0,0,15,0">TWITCH RECAP</TextBlock>
 <TextBlock Name="StreamIdentity" Foreground="#ECE6FF" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 </DockPanel>
 <TextBlock Name="StreamRecap" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="15" Foreground="#F3F4FF"/>
@@ -83,7 +85,7 @@
 <TextBlock Name="Footer" Style="{StaticResource Note}" HorizontalAlignment="Left" Margin="0,0,12,0"/>
 <StackPanel Grid.Column="1" Orientation="Horizontal">
 <Button Name="Update" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Check GitHub for updates. You choose whether to install and restart.">Update</Button>
-<Button Name="ChatRecap" Background="#473181" BorderBrush="#8664C6" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Opt in to a private, local recap of a Twitch channel">Twitch recap</Button>
+<Button Name="ChatRecap" Background="#473181" BorderBrush="#8664C6" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Manage Twitch and Kick channels, recaps and Discord sharing">Stream recaps</Button>
 <Button Name="GetDiscord" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Download Discord desktop from discord.com. Open it and sign in to show your activity.">Get Discord ↗</Button>
 </StackPanel>
 <Button Name="Reset" Grid.Column="2" Padding="13,6" FontSize="13" ToolTip="Restore activity defaults. Leave tray and Windows startup unchanged.">Restore defaults</Button></Grid>

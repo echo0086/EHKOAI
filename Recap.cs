@@ -16,7 +16,7 @@ internal sealed class RecapPreferences {
     readonly string path;
     readonly Dictionary<string,int[]> weights=new Dictionary<string,int[]>();
     internal void Rate(string name,int style,int delta){
-        if(style<0||style>2||Array.IndexOf(TwitchClient.Channels(Names),name)<0)return;
+        if(style<0||style>2||Array.IndexOf(ParseNames(Names),name)<0)return;
         if(!weights.ContainsKey(name))weights[name]=new int[3];
         int[] scores=weights[name];
         scores[style]=Math.Min(6,Math.Max(-2,scores[style]+delta));
@@ -37,22 +37,25 @@ internal sealed class RecapPreferences {
         if(info==null||info.Length<15||info[14]!="1"||info[10]!=options.Code||!options.Titles||options.Paused)return "";
         return Regex.IsMatch(info[13]??"",@"\A[a-z0-9_]{1,25}\z")?info[13]:"";
     }
-    internal RecapPreferences(string folder,bool load=true){
-        path=Path.Combine(folder,"twitch-channels.bin");
+    readonly bool kick;
+    string[] ParseNames(string text){return kick?KickClient.Channels(text):TwitchClient.Channels(text);}
+    internal RecapPreferences(string folder,bool load=true,bool forKick=false){
+        kick=forKick;
+        path=Path.Combine(folder,kick?"kick-channels.bin":"twitch-channels.bin");
         if(!load||!File.Exists(path))return;
         string[] fields=Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)).Split('|');
-        if(fields.Length<3||fields.Length>5||(TwitchClient.Channels(fields[0]).Length==0 && !(fields.Length==5&&fields[0]=="")))throw new InvalidDataException();
+        if(fields.Length<3||fields.Length>5||(ParseNames(fields[0]).Length==0 && !(fields.Length==5&&fields[0]=="")))throw new InvalidDataException();
         Names=fields[0];Share=fields[1]=="1";Resume=fields[2]=="1";
         AutoAdd=fields.Length==5 && fields[4]=="1";
         if(fields.Length>=4){
-            var names=TwitchClient.Channels(Names);var rows=fields[3].Split(';');
+            var names=ParseNames(Names);var rows=fields[3].Split(';');
             if(rows.Length==names.Length)for(int i=0;i<names.Length;i++){
                 if(Regex.IsMatch(rows[i],@"\A[0-8]{3}\z"))weights[names[i]]=Array.ConvertAll(rows[i].ToCharArray(),x=>x-'0'-2);
             }
         }
     }
     internal void Save(string names,bool share,bool resume){
-        var parsed=TwitchClient.Channels(names);
+        var parsed=ParseNames(names);
         if(parsed.Length==0&&(!String.IsNullOrWhiteSpace(names)||(resume&&!AutoAdd)))throw new InvalidDataException();
         string normalized=String.Join(", ",parsed);
         string text=normalized+"|"+(share?"1":"0")+"|"+(resume?"1":"0");
@@ -78,7 +81,10 @@ internal sealed class RecapPreferences {
 
 partial class PanelApp {
     static Window recap;
-    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description=""){
+    static bool cardIsKick;
+    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description="",bool isKick=false){
+        cardIsKick=isKick;
+        Label("StreamPlatform",isKick?"KICK RECAP":"TWITCH RECAP");
         var card=Find<Border>("StreamCard");
         bool visible=!String.IsNullOrEmpty(login);
         var mentions=Find<TextBlock>("StreamMentions");
@@ -95,14 +101,22 @@ partial class PanelApp {
         RecapPreferences prefs;
         try{prefs=new RecapPreferences(folder);}
         catch{problem="Saved Twitch settings could not be opened.";prefs=new RecapPreferences(folder,false);}
-        if(background && (!prefs.Resume || !TwitchClient.HasSession))return;
-        var w=recap=new Window{Title="EHKOAI  •  Twitch recap",Width=540,
+        RecapPreferences kickPrefs;
+        try{kickPrefs=new RecapPreferences(folder,true,true);}catch{kickPrefs=new RecapPreferences(folder,false,true);}
+        bool resumeTwitch=prefs.Resume&&TwitchClient.HasSession;
+        if(background&&!resumeTwitch&&!kickPrefs.Resume)return;
+        var w=recap=new Window{Title="EHKOAI  •  Stream recaps",Width=540,
             Height=Math.Min(710,SystemParameters.WorkArea.Height),MinWidth=420,MinHeight=350,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=window.Background,
             Foreground=window.Foreground,FontFamily=window.FontFamily,FontSize=14};
         if(window.IsVisible && !background)w.Owner=window;
         var body=new StackPanel{Margin=new Thickness(24)};
-        w.Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var kickTab=new KickTab(folder,kickPrefs);
+        var tabs=new TabControl{Background=window.Background,BorderBrush=Ink("#3A4A64"),Margin=new Thickness(8)};
+        tabs.Items.Add(new TabItem{Header="Twitch",Padding=new Thickness(24,8,24,8),Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}});
+        tabs.Items.Add(new TabItem{Header="Kick",Padding=new Thickness(24,8,24,8),Content=kickTab.Content});
+        tabs.SelectedIndex=kickPrefs.Resume&&!resumeTwitch?1:0;
+        w.Content=tabs;
         Func<string,int,string,TextBlock> label=(text,size,color)=>{
             var t=new TextBlock{Text=text,FontSize=size,Foreground=Ink(color),TextWrapping=TextWrapping.Wrap,
                 Margin=new Thickness(0,0,0,9)};
@@ -244,7 +258,7 @@ partial class PanelApp {
                     }catch{unshare();share.IsChecked=false;status.Text="Status sharing unavailable. Recaps are private.";break;}
                 }else if(feeds.ContainsKey(entry.Key)){feeds[entry.Key].Dispose();feeds.Remove(entry.Key);}
             }
-            if(!matched)ShowCurrentStream();
+            if(!matched&&!cardIsKick)ShowCurrentStream();
             summary.Text=String.Join("\n\n",rows);
         };
         Action<bool> persist=resume=>{
@@ -324,8 +338,8 @@ partial class PanelApp {
             ClosePlayer();channelsCC.Items.Clear();launchCC.IsEnabled=false;
             retry.Stop();automatic.IsEnabled=true;lastCandidate="";
             if(listening!=null){listening.Dispose();listening=null;}
-            ShowCurrentStream();
-            badge.Content="Twitch recap";
+            if(!cardIsKick)ShowCurrentStream();
+            badge.Content="Stream recaps";
             var old=current;current=null;timer.Stop();
             if(old!=null)old.Cancel();
             if(active!=null){active.Dispose();active=null;}
@@ -350,7 +364,7 @@ partial class PanelApp {
         bool closing=false;
         window.Closed+=(s,e)=>{closing=true;stop();if(recap!=null)w.Close();};
         w.Closing+=(s,e)=>{if(!closing&&!exiting&&!window.Dispatcher.HasShutdownStarted){e.Cancel=true;w.Hide();}};
-        w.Closed+=(s,e)=>{stop();recap=null;};
+        w.Closed+=(s,e)=>{kickTab.Stop();stop();recap=null;};
         retry.Tick+=(s,e)=>{
             retry.Stop();
             if(current==null&&prefs.Resume&&TwitchClient.HasSession)
@@ -392,7 +406,7 @@ partial class PanelApp {
                             stop();status.Text="Unrecognized authorization address.";return;
                         }
                         link=url;code.Text="Device code   "+key;
-                        badge.Content="Authorize Twitch";
+                        badge.Content="Stream recaps";
                         verify.Visibility=code.Visibility=Visibility.Visible;
                         status.Text="Choose Authorize and enter this code on Twitch. Do not share it.";
                     }),ct),ct);
@@ -416,7 +430,7 @@ partial class PanelApp {
                             if(String.IsNullOrWhiteSpace(channel.Text))channel.Text=String.Join(", ",names);
                             failures=0;extra.Visibility=Visibility.Visible;
                             pollGames();
-                            badge.Content="Twitch connected";
+                            badge.Content="Stream recaps";
                             try{if(listening==null)listening=new EventWaitHandle(true,EventResetMode.ManualReset,@"Local\EHKOAI_Twitch_Connected");}catch{}
                             status.Text=msg+" · Sign-in saved";persist(true);
                         }),ct),ct);
@@ -437,7 +451,7 @@ partial class PanelApp {
                         retry.Interval=TimeSpan.FromSeconds(delay);
                         start.Content="Disconnect";channel.IsEnabled=false;save.Visibility=Visibility.Collapsed;
                         status.Text="Connection lost. Retrying in "+delay+" seconds.";
-                        badge.Content="Twitch retrying";retry.Start();
+                        badge.Content="Stream recaps";retry.Start();
                     }
                 }
                 session.Dispose();
@@ -448,7 +462,7 @@ partial class PanelApp {
         Console.WriteLine("Recap content height: "+body.DesiredSize.Height);
         closing=true;w.Close();
 #else
-        if(background)start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(background){if(resumeTwitch)start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
         else w.Show();
 #endif
     }

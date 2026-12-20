@@ -1,4 +1,4 @@
-﻿# EHKOAI 2.3.7
+﻿# EHKOAI 2.4.0
 
 [Official website](https://manicformania.com/) · [Setup guide](https://manicformania.com/#setup) · [FAQ](https://manicformania.com/#faq)
 
@@ -15,6 +15,16 @@ On a new Windows x64 PC, run **EHKOAI-Setup.exe**. Choose **Get Discord** in set
 Open **EHKOAI.exe** to view the dashboard. It starts the background rotator if needed. Close the window to leave the rotator running. If you run the offline setup, keep the installed folder together. Discord desktop must be open to show activity. EHKOAI retries when Discord is closed.
 
 Other people viewing your shared Discord Rich Presence can use **Download EHKOAI** to open [www.manicformania.com](https://www.manicformania.com/) for downloads and setup instructions. You can also click the website link below the EHKOAI name in the Windows dashboard. This button is part of the activity card.
+
+## Twitch and Kick
+
+Choose **Stream recaps** to open separate Twitch and Kick tabs. Existing Twitch authorization stays in place. Each platform has its own saved channels, connection, sharing consent and humor preferences.
+
+In **Kick**, enter up to ten public channel slugs separated by commas or enable auto-add. Click **Connect**, sign in at Kick, then paste the one-time pairing code from the EHKOAI connection page into the Kick tab and choose **Finish connection**. Never paste developer credentials here. Add channels while connected or edit the list and save. Disconnect pauses listening. Forget session removes saved Kick preferences and revokes the relay session when online.
+
+The official Kick integration uses an app subscription for public chat, so saved channel recaps can run without open tabs while EHKOAI is connected. The EHKOAI relay processes public chat and temporarily buffers filtered text for the desktop. It does not store chat author IDs. Only recent messages are fetched. The desktop builds rolling ten-minute summaries. Sharing a Kick recap in Discord is optional. Groq, if enabled, can receive selected topics and game clues.
+
+For playback detection, reload **EHKOAI · YouTube and Kick** version 1.3.1 in Chrome, allow access on kick.com, refresh the playing stream and turn on public page titles in EHKOAI. A foreground Kick player can auto-add the channel. Background playback is supported. Spot On includes the channel and game when available. Open your Kick avatar menu during playback to refresh progress toward the next level and the daily reward claim streak. A dash means a value was unavailable. The extension reads these two labels from your own open profile menu. Those numbers stay on the PC. The Twitch caption player is Twitch-only.
 
 ## Optional Groq Free
 

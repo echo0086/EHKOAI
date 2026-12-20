@@ -10043,6 +10043,10 @@ function Test-BrowserAvailable($window){
     return $false
 }
 function Test-RecapPage($page){
+    if($page.Kick){
+        $view=[KickView]::Read($options.Display)
+        return ($options.Titles -and !$options.Paused -and $view -and ('kick.'+$view[1]) -ceq $page.Channel -and [EhkoRecap]::Sharing($page.Channel))
+    }
     if($page.Embedded){
         $live=[CaptionSignal]::Read()
         return ($options.Titles -and $live -and $live[0] -eq $page.Channel -and $live[1] -eq $page.Window.ToInt64().ToString() -and [EhkoRecap]::Sharing($page.Channel))
@@ -10202,6 +10206,15 @@ function Get-BackgroundStream {
         return 'stream'
     }
 }
+function Get-KickPool($view){
+    if(!$view){return}
+    $channel='kick.'+$view[1]
+    if(![EhkoRecap]::Sharing($channel)){return}
+    $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero}
+    $game=[EhkoRecap]::Game($channel)
+    if($game){return Get-TwitchGamePool $game}
+    return 'stream'
+}
 function Get-CurrentPool {
     $script:fullscreenGame=$null
     $script:youtubePlaying=$null
@@ -10232,6 +10245,11 @@ function Get-CurrentPool {
             }
         }
         if($options.Titles){
+            $kickView=[KickView]::Read($options.Display)
+            if($kickView -and $kickView[2] -eq '1'){
+                $kickPool=Get-KickPool $kickView
+                if($kickPool){return $kickPool}
+            }
             $live=[CaptionSignal]::Read()
             if($live -and [EhkoRecap]::Sharing($live[0])){
                 $script:sampleWindow=[intptr]([long]$live[1])
@@ -10251,6 +10269,10 @@ function Get-CurrentPool {
         }
         $stream=Get-BackgroundStream
         if($stream){return $stream}
+        if($options.Titles -and $kickView){
+            $kickPool=Get-KickPool $kickView
+            if($kickPool){return $kickPool}
+        }
         if($options.Titles -and $yt -and $yt[0] -eq $options.Display -and $yt[2]){
             $script:youtubePlaying=$yt
             return Get-YouTubePool $yt
@@ -10421,8 +10443,12 @@ while ($true) {
                 $phrase=Select-Phrase $pool $last
                 if($recapPage -and $specificity -gt 0 -and $twitchGame){
                     if($phrase.IndexOf($twitchGame,[StringComparison]::OrdinalIgnoreCase) -lt 0){$phrase="$twitchGame | $phrase"}
-                    if($phrase.Length -gt 128){$phrase="Watching $twitchGame on Twitch"}
+                    if($phrase.Length -gt 128){$phrase=if($recapPage.Kick){"Watching $twitchGame on Kick"}else{"Watching $twitchGame on Twitch"}}
                 }else{$phrase=Format-EhkoPhrase $phrase}
+            }
+            if($recapPage.Kick -and $theme -lt 0 -and $specificity -eq 2){
+                $prefix=$recapPage.Channel.Substring(5)+' | '
+                if(($prefix.Length+$phrase.Length) -le 128){$phrase=$prefix+$phrase}
             }
             $script:titleHint=''
             $script:originalHeadline=''
@@ -10460,11 +10486,12 @@ while ($true) {
                     $videoRefill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
                 }
                 $last=$phrase
-                if($theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
+                if($recapPage.Kick -or $theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
                 else{$script:sharedPage=$null}
                 $sentCount++
                 if ($source -in 'local','recapAI') { $aiCount++ }
                 $shownSource=if($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
+                if($recapPage.Kick -and $theme -lt 0){$shownSource=if($source -eq 'local'){'kickAI'}else{'kick'}}
                 if($script:youtubePlaying){$shownSource=if($source -eq 'local' -and $script:ytCue){'youtubeCC'}elseif($source -eq 'local'){'youtubeAI'}else{'youtube'}}
                 if($source -eq 'recapAI' -and $generatedMood -and $specificity -gt 0){$shownSource+=':'+$generatedMood}
                 $shown=$phrase
