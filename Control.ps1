@@ -9,6 +9,7 @@ $script:aiCount=0
 $script:lastSeen=0
 $script:shown=''
 $script:shownSource=''
+$script:kickInputs=''
 $script:sharedPage=$null
 $script:recapPage=$null
 $script:engineState='Connecting'
@@ -83,7 +84,7 @@ function Publish-EhkoState {
         }
         $viewed='0'
         if($currentStream -and $recapPage.Viewed -eq '1'){$viewed='1'}
-        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed)
+        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs)
         [EhkoBridge]::Publish(($fields -join [char]10))
     }catch{}
 }

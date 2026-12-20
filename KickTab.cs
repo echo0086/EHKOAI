@@ -225,7 +225,7 @@ partial class PanelApp {
             if(auto.IsChecked==true&&view!=null&&view[2]=="1"&&!list.Contains(view[1])&&list.Length<10&&channels.Text==prefs.Names&&extra.Text==""){
                 extra.Text=view[1];SaveList(true);list=KickClient.Channels(prefs.Names);
             }
-            if(DateTime.UtcNow-good>TimeSpan.FromSeconds(45)){live.Clear();ClearFeeds();}
+            if(DateTime.UtcNow-good>TimeSpan.FromSeconds(45)){live.Clear();chats.Clear();ClearFeeds();}
             Render();
             if(busy||DateTime.UtcNow<due)return;
             if(list.Length==0){state.Text="Connected · Add channels or enable auto-add.";return;}
@@ -259,9 +259,12 @@ partial class PanelApp {
             bool sharing=running&&share.IsChecked==true;
             var info=EhkoBridge.Read();
             var lines=new List<string>();
+            if(!sharing||voteChannel!=selected||!live.Contains(selected)||info==null){
+                ratings.Visibility=Visibility.Collapsed;joke.Text="";
+            }
             if(sharing&&info!=null&&info.Length>9&&stamp!=info[7]){
                 var parts=info[8].Split(':');int style;
-                if(parts.Length>=3&&parts[0].StartsWith("recap")&&parts[1].StartsWith("kick.")&&live.Contains(parts[1].Substring(5))&&int.TryParse(parts[2],out style)&&style>=0&&style<=2){
+                if(parts.Length>=3&&parts[0].StartsWith("recap")&&parts[1]=="kick."+selected&&live.Contains(parts[1].Substring(5))&&int.TryParse(parts[2],out style)&&style>=0&&style<=2){
                     voteChannel=parts[1].Substring(5);voteStyle=style;stamp=info[7];
                     turns[voteChannel]=turns.ContainsKey(voteChannel)?turns[voteChannel]+1:1;
                     joke.Text=voteChannel+" · "+EhkoRecap.Style(style)+"\n"+info[9];ratings.Visibility=Visibility.Visible;
@@ -277,9 +280,11 @@ partial class PanelApp {
                 string desc=chat.Describe(out theme,out mood,out detail,out other,out hints,EhkoRecap.Detail);
                 if(other>0)desc+=" "+EhkoRecap.Detail(other);
                 string game=games[n];
-                lines.Add(n+(game==""?"":" · "+game)+"\n"+desc);
-                if(n!=selected)continue;
-                if(sharing&&view.Length>6&&!String.IsNullOrEmpty(view[6]))desc+=" • Caption topic available";
+                string topics=EhkoRecap.KickTopics(n,view,EhkoRecap.DetailedCode(theme,mood,0,detail),hints,
+                    sharing,specificity.SelectedIndex,settings!=null&&settings.AI,info);
+                string line=n+(game==""?"":" · "+game)+"\n"+topics+"\n"+desc;
+                if(n!=selected){lines.Add(line);continue;}
+                lines.Insert(0,line);
                 if(sharing){
                     try{
                         int style=prefs.Choose(n,mood,turns.ContainsKey(n)?turns[n]:0,chat.LearnedStyle());
@@ -288,7 +293,7 @@ partial class PanelApp {
                     }catch{ClearFeeds();state.Text="Kick sharing unavailable. Recaps remain private.";}
                 }
                 if(view[2]=="1"||info==null||info.Length<14||info[13]==""||info[13]=="kick."+n){
-                    ShowCurrentStream(n,game,mood,desc,true);showing=true;
+                    ShowCurrentStream(n,game,mood,desc,true,topics);showing=true;
                 }
             }
             if(!showing&&ownsCard&&cardIsKick)ShowCurrentStream();

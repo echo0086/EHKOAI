@@ -82,17 +82,22 @@ internal sealed class RecapPreferences {
 partial class PanelApp {
     static Window recap;
     static bool cardIsKick;
-    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description="",bool isKick=false){
+    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description="",bool isKick=false,string topics=""){
         cardIsKick=isKick;
         Label("StreamPlatform",isKick?"KICK RECAP":"TWITCH RECAP");
         var card=Find<Border>("StreamCard");
         bool visible=!String.IsNullOrEmpty(login);
+        var signals=Find<TextBlock>("StreamTopics");
+        signals.Text=topics;
+        signals.Visibility=topics==""?Visibility.Collapsed:Visibility.Visible;
+        card.ToolTip=isKick?new TextBlock{Text=description,TextWrapping=TextWrapping.Wrap,MaxWidth=420}:null;
+        Find<TextBlock>("StreamRecap").Visibility=isKick?Visibility.Collapsed:Visibility.Visible;
         var mentions=Find<TextBlock>("StreamMentions");
         int split=description.IndexOf(" Top mentions: ",StringComparison.Ordinal);
         Label("StreamIdentity",visible?login+(String.IsNullOrEmpty(game)?"":"   ·   "+game)+(mood==0?"":"   ·   "+EhkoRecap.Mood(mood)):"");
         Label("StreamRecap",split<0?description:description.Substring(0,split));
         mentions.Text=split<0?"":description.Substring(split+1);
-        mentions.Visibility=split<0?Visibility.Collapsed:Visibility.Visible;
+        mentions.Visibility=isKick||split<0?Visibility.Collapsed:Visibility.Visible;
         card.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
     }
     static void OpenRecap(bool background=false){

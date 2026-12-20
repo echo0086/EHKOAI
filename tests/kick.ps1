@@ -13,6 +13,20 @@ try{
     $view.Publish('primary',$t,$true,42,9,67,'heat treatment')
     if([KickView]::Read('secondary')){throw 'Wrong display'}
     $v=[KickView]::Read('primary')
+    $info=[string[]]::new(16)
+    $info[13]=$k;$info[15]="$k|old topic|11|checkmate"
+    $text=[EhkoRecap]::KickTopics($t,$v,7,'steel,hammer',$true,2,$true,$info)
+    if(!$text.Contains('Live captions · heat treatment') -or !$text.Contains('Live chat · steel') -or !$text.Contains('Captions: old topic  /  Chat: checkmate') -or $text.Contains('hammer')){throw 'topic separation'}
+    foreach($hidden in @(
+        [EhkoRecap]::KickTopics($t,$v,7,'',$false,2,$true,$info)
+        [EhkoRecap]::KickTopics($t,$v,7,'',$true,0,$true,$info)
+        [EhkoRecap]::KickTopics($t,$v,7,'',$true,1,$false,$info)
+    )){if($hidden.Contains('old topic')){throw 'hidden input'}}
+    $other=[EhkoRecap]::KickTopics('other',$v,-1,'',$true,1,$true,$info)
+    if($other -match 'old topic|heat treatment' -or !$other.Contains('No recurring topic')){throw 'wrong channel'}
+    $v[6]='';$v[7]='1'
+    if(![EhkoRecap]::KickTopics($t,$v,-1,'',$true,2,$true,$null).Contains('Waiting for a topic')){throw 'cue only'}
+    $v=[KickView]::Read('primary')
     if($v[3] -ne '42' -or $v[4] -ne '9' -or $v[5] -ne '67'){throw 'Kick badges'}
     $one.Update(11,'Chess','checkmate',$true);$two.Update(3,'Minecraft','blocks',$true)
     if([EhkoRecap]::Read($k) -ne 11 -or [EhkoRecap]::Game($t) -ne 'Minecraft'){throw 'Mixed platforms'}
@@ -22,13 +36,23 @@ try{
     . ./LocalAI.ps1
     Add-Type -Path ./EhkoCpu.cs
     function Test-EhkoPause {return $false}
-    function Start-GroqFree($summary,$context,$modelKey,$slot){$script:testCloud=$summary;$script:testLocal=$context;$script:testSlot=$slot;return $true}
+    function Start-GroqFree($summary,$context,$modelKey,$slot){$script:testCloud=$summary;$script:testLocal=$context;$script:testSlot=$slot;$script:batch=@{key=$modelKey;slot=$slot;cloud=$true};return $true}
     $script:aiReady=$true
     foreach($level in 2,1,0){
         $specificity=$level;$script:nextRun=[datetime]::MinValue;$cooldowns.Clear()
         $null=Get-KickPool $v
         $script:testCloud=$script:testLocal=$script:testSlot=''
         $null=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $recapPage.Topic -DeliveryChannel $k -NoLibrary
+        if([bool]$batch.kickSubject -ne ($level -gt 0)){throw 'Groq subject attribution'}
+        if($level -eq 2){
+            $line='Checkmate arrived before my coffee got cold.'
+            Save-EhkoLines ("Joke 1: "+$line+[Environment]::NewLine)
+            $picked=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $recapPage.Topic -DeliveryChannel $k -NoLibrary
+            if($picked -cne $line -or $script:kickSubject -cne 'checkmate'){throw 'cached subject attribution'}
+            Confirm-EhkoJoke $picked
+            if($cache[$testSlot].Count){throw 'marked joke was not removed'}
+        }
+        $script:batch=$null
         if(!$testCloud -or !$testLocal){throw 'Kick prompts missing'}
         foreach($value in $testCloud,$testLocal,$testSlot){
             if($value.Contains('heat treatment') -ne ($level -gt 0)){throw 'caption privacy'}

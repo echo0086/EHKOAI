@@ -1,4 +1,6 @@
-﻿# EHKOAI 2.4.2
+﻿# EHKOAI 2.4.3
+
+Kick recaps show the current caption topic and rolling chat topic separately. Hover over the dashboard recap for chat details. When Discord confirms an AI status for the selected stream, the recap shows the caption topic and chat reaction supplied to the model, including the main chat subject if Groq received it. These inputs can differ from live detections. Vague excludes specific topics. The display uses screened labels and never shows raw chat or transcripts.
 
 [Official website](https://manicformania.com/) · [Setup guide](https://manicformania.com/#setup) · [FAQ](https://manicformania.com/#faq)
 

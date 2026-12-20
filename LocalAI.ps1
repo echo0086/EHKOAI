@@ -281,11 +281,13 @@ function Save-EhkoLines([string]$raw){
                 foreach($item in $lines){
                     if($free -le 0 -or ($batch.budget -and $batch.accepted.Count -ge $batch.budget) -or (!$batch.cloud -and $batch.accepted.Count -ge 3)){break}
                     if($batch.accepted.ContainsKey($item) -or $item -in $cache[$slot]){continue}
-                    # A leading tab marks caption provenance. Screened jokes cannot contain tabs.
+                    # A leading tab marks YouTube captions or a Kick Groq subject. Screened jokes cannot contain tabs.
+                    if(("`t"+$item) -in $cache[$slot]){continue}
                     if($slot.StartsWith('yt|')){
-                        if(("`t"+$item) -in $cache[$slot]){continue}
                         if($batch.key -match '\|sub:'){$cache[$slot].Enqueue("`t"+$item)}
                         else{$cache[$slot].Enqueue($item)}
+                    }elseif($slot.StartsWith('delivery|kick.') -and $batch.kickSubject){
+                        $cache[$slot].Enqueue("`t"+$item)
                     }else{$cache[$slot].Enqueue($item)}
                     $batch.accepted[$item]=$true
                     $free--
@@ -361,13 +363,15 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             if(!$RefillOnly -and $cache[$key] -and $cache[$key].Count){
                 while ($cache[$key].Count){
                     if($DeliveryChannel -and $recapCode -ge 0){
-                        $joke=$cache[$key].Peek()
+                        $entry=$cache[$key].Peek()
+                        $joke=$entry.TrimStart()
                         $preview=[EhkoRecap]::Compose($DeliveryChannel,$specificity,$recapCode,$sentCount,$Game,$joke,$anchor)
                         if($joke -in $recent -or $preview -eq $previous -or !$preview.EndsWith($joke,[StringComparison]::Ordinal)){
                             [void]$cache[$key].Dequeue()
                             continue
                         }
                         $script:pendingSlot=$key
+                        $script:kickSubject=if($entry.StartsWith("`t")){$anchor}else{''}
                         $script:generatedMood=$moodLabels[$key]
                         $script:source='local'
                         return $joke
@@ -454,6 +458,8 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 if(!(Start-GroqFree $summary $description $modelKey $key $budget)){
                     Start-EhkoBatch $description $modelKey $budget
                     if($batch){$batch.slot=$key}
+                }elseif($kickStream -and $anchor -and $summary.Contains("Main subject: $anchor.")){
+                    $batch.kickSubject=$true
                 }
             }
         }catch{Stop-EhkoBatch}

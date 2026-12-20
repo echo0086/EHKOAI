@@ -10101,6 +10101,7 @@ function Clear-RecapStatus {
     if($reply.evt -eq 'ERROR'){throw 'Discord could not clear activity'}
     $script:shown=''
     $script:shownSource=''
+    $script:kickInputs=''
     $script:lastSeen=0
     $script:sharedPage=$null
     Publish-EhkoState
@@ -10500,6 +10501,13 @@ while ($true) {
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'local'){$shownSource='kickCC'}
                 if($script:youtubePlaying){$shownSource=if($source -eq 'local' -and $script:ytCue){'youtubeCC'}elseif($source -eq 'local'){'youtubeAI'}else{'youtube'}}
                 if($source -eq 'recapAI' -and $generatedMood -and $specificity -gt 0){$shownSource+=':'+$generatedMood}
+                # Snapshot only after Discord accepts. Delivery keys hold the reaction
+                # and caption stable, but mood and style can drift while generating.
+                $script:kickInputs=''
+                if($recapPage.Kick -and $source -in 'local','recapAI' -and $specificity -gt 0){
+                    $subject=if($source -eq 'recapAI'){$script:kickSubject}else{''}
+                    $script:kickInputs=@($recapPage.Channel,$captionTopic,$theme,$subject) -join '|'
+                }
                 $shown=$phrase
                 $lastSeen=[DateTime]::UtcNow.Ticks
                 $engineState='Connected'

@@ -41,9 +41,11 @@ $view.Publish('primary',('proof'+$PID),$true,5,6,9,'heat treatment')
 $reject=$true
 . $loop
 if($frames -ne 1 -or !$cache[$slot].Count -or $recent.Count -or $last -ne 'old'){throw "reject $frames $source $phrase $slot"}
+if($script:kickInputs){throw 'rejected status marked confirmed'}
 $intervalSeconds=30;$nextRun=[datetime]::MinValue;$cooldowns.Clear();$reject=$false
 . $loop
 if($frames -ne 2 -or $cache[$slot].Count -or $recent.Count -ne 1 -or !$last.EndsWith($line) -or $aiCount -ne 1){throw "confirm $frames $source $phrase $slot"}
+if($script:kickInputs -cne "$second|heat treatment|299|"){throw "incorrect confirmed local topics: $script:kickInputs"}
 $cache[$slot].Enqueue('A second punchline for the final boss fight.')
 foreach($args2 in @(@('different','Chess','final boss fight'),@($second,'Poker','final boss fight'),@($second,'Chess','new game'))){
  if(Select-EhkoPhrase stream '' 11 -Clues $args2[2] -Game $args2[1] -DeliveryChannel $args2[0]){throw 'leak'}

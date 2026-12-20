@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.4.2.0")]
+[assembly:AssemblyVersion("2.4.3.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -270,7 +270,7 @@ partial class PanelApp {
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
             using(var f=File.Create("work/preview.png"))png.Save(f);
             Label("Phrase",new string('W',128));
-            ShowCurrentStream("sample_forge","Makers & Crafting",11,"12345 messages · rolling 10 min. Chat is checking the crafting recipe. Chat is comparing platform support. Top mentions: temperature (1500, 2m ago), automation (1200, 3m ago), strategy (1100, 5m ago), inventory (1000, 7m ago).");
+            ShowCurrentStream("sample_forge","Makers & Crafting",11,"12345 messages · rolling 10 min. Chat is checking the crafting recipe. Chat is comparing platform support. Top mentions: temperature (1500, 2m ago), automation (1200, 3m ago), strategy (1100, 5m ago), inventory (1000, 7m ago).",true,"Live captions · heat treatment\nLive chat · hammer · Forge talk.\nLast confirmed AI status · Captions: heat treatment  /  Chat: Forge talk.");
             ui.Measure(new Size(964,985));ui.Arrange(new Rect(0,0,964,ui.DesiredSize.Height));ui.UpdateLayout();
             Console.WriteLine("Long recap height "+ui.DesiredSize.Height+" overflow "+((ScrollViewer)ui).ScrollableHeight);
             if(((ScrollViewer)ui).ScrollableHeight>0)return 2;

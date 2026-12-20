@@ -272,6 +272,29 @@ public sealed class EhkoRecap : IDisposable {
     }
     public static int MoodIndex(int code){return ((code>>5)&7)|((code>>13)&8);}
     static bool ValidCode(int code){return code>=0 && code<131072 && MoodIndex(code)<MoodNames.Length && ((code>>10)&63)<Details.Length && (code&1023)<768 && (code&31)<Lines.Length;}
+    // Only screened topics and the reaction code cross the local status bridge.
+    public static string KickTopics(string channel,string[] view,int code,string hints,bool sharing,int mode,bool ai,string[] info){
+        bool selected=view!=null&&view.Length>1&&view[1]==channel;
+        string caption=!selected?"Not playing on selected display":view.Length>6&&!String.IsNullOrWhiteSpace(view[6])?view[6]:
+            view.Length>7&&view[7]=="1"?"Waiting for a topic":"No recent captions";
+        string chat=Reaction(code);
+        if(chat=="")chat="No recurring topic yet";
+        else if(!String.IsNullOrEmpty(hints))chat=hints.Split(',')[0]+" · "+chat;
+        string live="Live captions · "+caption+"\nLive chat · "+chat;
+        if(!selected)return live;
+        if(!sharing)return live+"\nRecap sharing off";
+        if(!ai)return live+"\nAI off";
+        if(mode<=0)return live+"\nVague · Specific topics excluded";
+        if(info==null||info.Length<=15||info[13]!="kick."+channel)return live;
+        var fields=info[15].Split('|');
+        int previous;
+        if(fields.Length!=4||fields[0]!=info[13]||!Int32.TryParse(fields[2],out previous))return live;
+        string reaction=Reaction(previous);
+        if(reaction=="")reaction="none";
+        else if(fields[3]!="")reaction=fields[3]+" · "+reaction;
+        return live+"\nLast confirmed AI status · Captions: "+(fields[1]==""?"none":fields[1])+"  /  Chat: "+reaction;
+    }
+    static string Reaction(int code){return ValidCode(code)?Lead(code):"";}
     static string Lead(int code){int d=(code>>10)&63;return d>0?Detail(d):Leads[code&31];}
     static readonly string[] MoodNames={"neutral","hyped","laughing","tense","cozy","frustrated","supportive","mixed","surprised","confused","nostalgic","debating","impressed","impatient"};
     static readonly string[] StyleNames={"dry","playful","dramatic"};

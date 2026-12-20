@@ -41,6 +41,7 @@
 <TextBlock Name="StreamPlatform" DockPanel.Dock="Left" Style="{StaticResource Heading}" Foreground="#C6ACFF" Margin="0,0,15,0">TWITCH RECAP</TextBlock>
 <TextBlock Name="StreamIdentity" Foreground="#ECE6FF" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
 </DockPanel>
+<TextBlock Name="StreamTopics" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,5,0,0" Foreground="#9AE7FF"/>
 <TextBlock Name="StreamRecap" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="15" Foreground="#F3F4FF"/>
 <TextBlock Name="StreamMentions" Style="{StaticResource Note}" Margin="0,5,0,0"/>
 </StackPanel>
