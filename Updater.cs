@@ -23,34 +23,44 @@ partial class PanelApp {
         public string name {get;set;}
         public string digest {get;set;}
     }
-    static string GitHubCLI(){
-        foreach(string path in new[]{
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"GitHub CLI","gh.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","GitHub CLI","gh.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EHKOAI","tools","gh.exe")})
-            if(File.Exists(path))return path;
-        throw new InvalidOperationException("Install GitHub CLI from https://cli.github.com and run gh auth login with an account that can read echo0086/EHKOAI.");
-    }
     static void Fetch(string endpoint, Stream target, long limit, bool download){
-        var start=new ProcessStartInfo(GitHubCLI(),"api --hostname github.com "+(download?"-H \"Accept: application/octet-stream\" ":"")+RepoApi+endpoint);
-        start.UseShellExecute=false;start.CreateNoWindow=true;
-        start.RedirectStandardOutput=true;start.RedirectStandardError=true;
-        start.EnvironmentVariables["GH_PROMPT_DISABLED"]="1";
-        start.EnvironmentVariables["GH_NO_UPDATE_NOTIFIER"]="1";
-        using(var p=Process.Start(start)){
+        var uri=new Uri("https://api.github.com/"+RepoApi+endpoint);
+        for(int hop=0;hop<5;hop++){
+            if(uri.Scheme!="https" || !uri.IsDefaultPort || uri.UserInfo.Length!=0 ||
+               (uri.Host!="api.github.com" && (!download || (uri.Host!="release-assets.githubusercontent.com" && uri.Host!="objects.githubusercontent.com" && uri.Host!="github.com"))))
+                throw new InvalidDataException("Unexpected release download location.");
+            var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create(uri);
+            request.UserAgent="EHKOAI-Update/"+Assembly.GetExecutingAssembly().GetName().Version;
+            request.Accept=download?"application/octet-stream":"application/vnd.github+json";
+            request.AllowAutoRedirect=false;
+            request.UseDefaultCredentials=false;
+            request.Timeout=30000;request.ReadWriteTimeout=60000;
+            request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             try{
-                p.BeginErrorReadLine();
-                var read=Task.Run(delegate{
-                    byte[] b=new byte[81920];int n;
-                    while((n=p.StandardOutput.BaseStream.Read(b,0,b.Length))>0){
-                        if(target.Length+n>limit)throw new InvalidDataException("Unexpected download size.");
-                        target.Write(b,0,n);
+                using(var response=(System.Net.HttpWebResponse)request.GetResponse()){
+                    int status=(int)response.StatusCode;
+                    if(status>=300 && status<400 && response.Headers["Location"]!=null){
+                        uri=new Uri(uri,response.Headers["Location"]);continue;
                     }
-                });
-                if(!read.Wait(download?300000:25000)||!p.WaitForExit(5000))throw new TimeoutException("GitHub timed out. Please retry.");
-                if(p.ExitCode!=0)throw new InvalidOperationException("GitHub is unavailable or access was denied. Check your connection and run gh auth login for the private repository.");
-            }finally{if(!p.HasExited)p.Kill();}
+                    if(status!=200 || response.ContentLength>limit)throw new InvalidDataException("Unexpected release response.");
+                    using(var input=response.GetResponseStream()){
+                        byte[] b=new byte[81920];int n;
+                        while((n=input.Read(b,0,b.Length))>0){
+                            if(target.Length+n>limit)throw new InvalidDataException("Unexpected download size.");
+                            target.Write(b,0,n);
+                        }
+                    }
+                    return;
+                }
+            }catch(System.Net.WebException e){
+                using(var response=e.Response as System.Net.HttpWebResponse){
+                    if(response!=null && ((int)response.StatusCode==429 || response.Headers["X-RateLimit-Remaining"]=="0"))
+                        throw new InvalidOperationException("GitHub has temporarily limited update checks. Try again later.");
+                    throw new InvalidOperationException("Could not reach the public EHKOAI release. Check your connection and retry.");
+                }
+            }
         }
+        throw new InvalidDataException("Too many download redirects.");
     }
     internal static DownloadInfo SelectUpdate(ReleaseInfo release,Version current,out Version version){
         version=null;
