@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.3.3.0")]
+[assembly:AssemblyVersion("2.3.4.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 

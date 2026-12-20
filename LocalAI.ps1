@@ -4,6 +4,20 @@ $script:aiRoot=$PSScriptRoot
 $script:aiReady=$false
 $script:batch=$null
 $script:cache=@{}
+$script:phraseLimit=20
+$script:refillAt=5
+function Get-EhkoQueued {
+    $total=0
+    foreach($q in $cache.Values){$total+=$q.Count}
+    return $total
+}
+function Test-EhkoRefill([string]$key){
+    if((Get-EhkoQueued) -le $refillAt){return $true}
+    if($cache[$key] -and $cache[$key].Count){return $false}
+    # An empty active context cannot consume old game, stream or caption jokes.
+    $cache.Clear()
+    return $true
+}
 $script:topicLabels=@{}
 $script:moodLabels=@{}
 $script:cooldowns=@{}
@@ -242,15 +256,22 @@ function Save-EhkoLines([string]$raw){
             Write-Output ("Batch accepted lines: " + $lines.Count)
             if ($lines.Count) {
                 if(!$batch.accepted){$batch.accepted=@{}}
-                foreach($item in $lines){$batch.accepted[$item]=$true}
+                foreach($empty in @($cache.Keys)){if(!$cache[$empty].Count){$cache.Remove($empty)}}
+                $free=$phraseLimit-(Get-EhkoQueued)
+                if($free -le 0){return}
+                if(!$cache.ContainsKey($slot)){$cache[$slot]=[Collections.Generic.Queue[string]]::new()}
+                foreach($item in $lines){
+                    if($free -le 0 -or (!$batch.cloud -and $batch.accepted.Count -ge 3)){break}
+                    if($batch.accepted.ContainsKey($item) -or $item -in $cache[$slot]){continue}
+                    $cache[$slot].Enqueue($item)
+                    $batch.accepted[$item]=$true
+                    $free--
+                    $batch.wake=$true
+                }
                 $batch.ready=$batch.accepted.Count
-                $batch.wake=$true
-                $lines=@($lines|Select-Object -First $(if($batch.cloud){10}else{3}))
-                if(!$cache.ContainsKey($slot) -and $cache.Count -ge 24){$cache.Remove(@($cache.Keys)[0])}
-                $cache[$slot]=[Collections.Generic.Queue[string]]::new([string[]]$lines)
             }
 }
-function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='') {
+function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly) {
     $script:pendingSlot=''
     $script:source='library'
     $picked=''
@@ -261,9 +282,18 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
     if($aiReady -and $pool -notin 'hold','wander'){
         try {
             $key="$script:specificity|$pool|$script:spotTopic|$titleHint"
+            $creatorHint=''
             $ytTerms=''
             if($script:youtubePlaying -and $recapCode -lt 0){
                 $key="yt|$key"
+                if($specificity -eq 2 -and $youtubePlaying.Count -ge 5 -and $youtubePlaying[4]){
+                    $key+="|owner:"+$youtubePlaying[4]
+                    if(('GameContext' -as [type]) -and ('YouTubeInput' -as [type]) -and $youtubePlaying[4] -notmatch $avoid -and [YouTubeInput]::SafeChannel($youtubePlaying[4])){
+                        $themes=[GameContext]::Creator($youtubePlaying[4])
+                        if($null -eq $themes){$script:waitingForGame=$true;return ''}
+                        if($themes){$creatorHint=" Channel themes include $themes. Use for wordplay only when relevant to this video. Keep the current topic central."}
+                    }
+                }
                 if($specificity -gt 0 -and $youtubePlaying.Count -gt 3 -and $youtubePlaying[3] -and $youtubePlaying[3] -notmatch $avoid){
                     $ytTerms=$youtubePlaying[3]
                     $baseKey=$key
@@ -308,7 +338,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 elseif(!$anchor -and ($recapCode -band 31) -ge 14){$stable=$recapCode -band 130303}
                 $key="delivery|$DeliveryChannel|$specificity|$stable|$anchor|$Game|$Caption"
             }
-            if($cache[$key] -and $cache[$key].Count){
+            if(!$RefillOnly -and $cache[$key] -and $cache[$key].Count){
                 while ($cache[$key].Count){
                     if($DeliveryChannel -and $recapCode -ge 0){
                         $joke=$cache[$key].Peek()
@@ -329,14 +359,14 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                         $script:source='local'
                         if($key -match '\|sub:([a-z ]+)$'){$script:ytCue=$Matches[1]}
                         if($recapCode -ge 0){$script:generatedTopic=$topicLabels[$key];$script:generatedMood=$moodLabels[$key]}
-                        if($batch -or $cache[$key].Count -or $intervalSeconds -notin 15,30 -or $recapCode -ge 0){return $joke}
+                        if($batch -or $cache[$key].Count -gt $refillAt -or $recapCode -ge 0){return $joke}
                         $picked=$joke
                         break
                     }
                 }
             }
             $now=[datetime]::UtcNow
-            if(!$batch -and $now -ge $nextRun -and $now -ge $cooldowns[$key] -and !(Test-EhkoPause $pool ([EhkoCpu]::Load()) ([EhkoCpu]::FreeMB()))) {
+            if(!$batch -and $now -ge $nextRun -and $now -ge $cooldowns[$key] -and (Test-EhkoRefill $key) -and !(Test-EhkoPause $pool ([EhkoCpu]::Load()) ([EhkoCpu]::FreeMB()))) {
                 $script:nextRun=$now.AddSeconds(18)
                 if ($cooldowns.Count -gt 64){$cooldowns.Clear()}
                 $cooldowns[$key]=$script:nextRun
@@ -380,6 +410,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     $description+=" Include "+$ytTerms.Split(',')[0]+" in each joke. Never quote speech."
                 }
                 $summary=Get-GroqSummary $pool $recapCode $Clues $Game $speech $ytTerms
+                if($creatorHint){
+                    $description+=$creatorHint
+                    if($summary){$summary+=$creatorHint}
+                }
                 if($playing){$summary=$description}
                 if(!(Start-GroqFree $summary $description $modelKey $key)){
                     Start-EhkoBatch $description $modelKey
@@ -389,7 +423,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
         }catch{Stop-EhkoBatch}
     }
     if($picked){return $picked}
-    if($NoLibrary -or $recapCode -ge 0){return ''}
+    if($RefillOnly -or $NoLibrary -or $recapCode -ge 0){return ''}
     return Select-Phrase $pool $previous
 }
 function Wait-EhkoTick {

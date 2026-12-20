@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 class YouTubeHost {
     const string Origin="chrome-extension://dknjjgkckadeajchlplicmgkmohgocdn/";
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
-    public sealed class Video {public string title; public int[] topics; public bool live; public int x; public int y;}
+    public sealed class Video {public string title; public string channel; public int[] topics; public bool live; public int x; public int y;}
     public sealed class Report {public Video[] playing;}
     static Video Pick(Report report,EhkoSettings cfg){
         if(!cfg.Titles||cfg.Paused||report==null||report.playing==null||report.playing.Length>12)return null;
@@ -59,7 +59,7 @@ class YouTubeHost {
                         chosen=Pick(json.Deserialize<Report>(Encoding.UTF8.GetString(bytes)),cfg);
                     }catch{}
                     string cues=Resolve(chosen,terms);
-                    feed.Publish(chosen==null?"":chosen.title,chosen!=null&&chosen.live,display,cues);
+                    feed.Publish(chosen==null?"":chosen.title,chosen!=null&&chosen.live,display,cues,chosen==null?"":chosen.channel);
                     var reply=Encoding.UTF8.GetBytes(json.Serialize(new {active=chosen!=null,captions=cues.Length>0}));
                     output.Write(reply.Length);output.Write(reply);output.Flush();
                 }

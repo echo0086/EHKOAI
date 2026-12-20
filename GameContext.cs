@@ -176,18 +176,44 @@ public static class GameContext {
             return new string[0];
         }
     }
-    static string Fetch(string game){
-        foreach(string suffix in new[]{"","_(video_game)"}){
+    // Only topic labels can reach either prompt. Discard biographical text.
+    static readonly string[] creatorTags=("blacksmithing|bladesmithing|woodworking|metalworking|restoration|speedrunning|minecraft|fortnite|video games|gaming|gameplay|challenges|stunts|pranks|experiments|engineering|science|physics|astronomy|mathematics|technology|reviews|programming|robotics|education|history|documentaries|comedy|sketches|animation|commentary|film|music|art|photography|travel|cooking|food|sports|cars|fitness|crafts|fashion|magic|wildlife|chess|philanthropy").Split('|');
+    public static string CreatorTopics(string name,string json){
+        var row=new JavaScriptSerializer{MaxJsonLength=65536}.Deserialize<Dictionary<string,object>>(json);
+        object title,body,type;
+        if(row==null||!row.TryGetValue("type",out type)||(string)type!="standard"||
+           !row.TryGetValue("title",out title)||!row.TryGetValue("extract",out body)||!(body is string)||!(title is string))return "";
+        bool exact=String.Equals(Regex.Replace((string)title,@"(?i) \(YouTube(?:r| channel)\)$",""),name,StringComparison.OrdinalIgnoreCase);
+        bool alias=Regex.IsMatch((string)body,@"(?i)\bYouTube channel "+Regex.Escape(name)+@"(?=[,.;!]|$)");
+        if(!alias&&(!exact||!Regex.IsMatch((string)body,@"(?i)\b(?:YouTubers?|YouTube (?:channel|creator|personality|series))\b")))return "";
+        var topics=new List<string>();
+        string intro=(string)body;
+        if(intro.Length>350)intro=intro.Substring(0,350);
+        intro=Regex.Replace(intro,@"(?i)\bengineers?\b","engineering");
+        foreach(var tag in creatorTags){
+            if(Regex.IsMatch(intro,@"(?i)\b"+tag+@"\b"))topics.Add(tag);
+            if(topics.Count==3)break;
+        }
+        return String.Join(", ",topics);
+    }
+    static string Fetch(string game,bool creator=false){
+        Uri redirect=null;
+        foreach(string suffix in (creator?new[]{"","_(YouTuber)"}:new[]{"","_(video_game)"})){
             try{
-                var request=(HttpWebRequest)WebRequest.Create("https://en.wikipedia.org/api/rest_v1/page/summary/"+Uri.EscapeDataString(game.Replace(' ','_'))+suffix);
-                request.UserAgent="EHKOAI/2.2 (Windows desktop game context; local personal use)";
+                var request=(HttpWebRequest)WebRequest.Create(redirect??new Uri("https://en.wikipedia.org/api/rest_v1/page/summary/"+Uri.EscapeDataString(game.Replace(' ','_'))+suffix));
+                request.UserAgent="EHKOAI/2.3.4 (https://github.com/echo0086/EHKOAI)";
                 request.AllowAutoRedirect=false;request.Timeout=3500;request.ReadWriteTimeout=2500;
                 using(var response=(HttpWebResponse)request.GetResponse())
                 using(var reader=new StreamReader(response.GetResponseStream())){
+                    if(creator&&suffix==""&&(int)response.StatusCode>=300&&(int)response.StatusCode<400){
+                        Uri target;
+                        if(Uri.TryCreate(request.RequestUri,response.Headers["Location"],out target)&&target.AbsoluteUri.StartsWith("https://en.wikipedia.org/api/rest_v1/page/summary/",StringComparison.Ordinal))redirect=target;
+                        continue;
+                    }
                     if(response.StatusCode!=HttpStatusCode.OK||response.ContentLength>65536)continue;
                     var buf=new char[65536];int n=reader.ReadBlock(buf,0,buf.Length);
                     if(n==buf.Length)continue;
-                    string result=Extract(game,new string(buf,0,n));
+                    string result=creator?CreatorTopics(game,new string(buf,0,n)):Extract(game,new string(buf,0,n));
                     if(result!="")return result;
                 }
             }catch(WebException ex){if(ex.Response==null)return "";using(var r=ex.Response as HttpWebResponse){if(r==null||r.StatusCode!=HttpStatusCode.NotFound)return "";}}
@@ -196,20 +222,26 @@ public static class GameContext {
         return "";
     }
     // null means a lookup is in flight. An empty result allows normal generation.
-    public static string Get(string game){
+    public static string Get(string game){return LookupSummary(game,false);}
+    public static string Creator(string name){
+        if(String.IsNullOrWhiteSpace(name)||name.Length>60||!Regex.IsMatch(name,@"^[\p{L}\p{N}]"))return "";
+        return LookupSummary(name,true);
+    }
+    static string LookupSummary(string game,bool creator){
         if(String.IsNullOrWhiteSpace(game)||game.Length>72)return "";
         string result;
-        if(local.TryGetValue(game,out result))return result;
+        if(!creator&&local.TryGetValue(game,out result))return result;
+        string key=(creator?"creator:":"game:")+game;
         lock(gate){
             if(pending!=null && pending.IsCompleted){
                 if(cache.Count>=128)cache.Clear();
                 cache[active]=pending.Status==TaskStatus.RanToCompletion?pending.Result:"";
                 pending=null;
             }
-            if(cache.TryGetValue(game,out result))return result;
+            if(cache.TryGetValue(key,out result))return result;
             if(pending==null){
-                active=game;started=DateTime.UtcNow;
-                pending=Task.Run(()=>Fetch(game));
+                active=key;started=DateTime.UtcNow;
+                pending=Task.Run(()=>Fetch(game,creator));
             }
             return (DateTime.UtcNow-started).TotalSeconds<7?null:"";
         }

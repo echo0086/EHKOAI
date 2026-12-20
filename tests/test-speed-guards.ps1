@@ -1,4 +1,4 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 . ./DiscordPhrases.ps1 -Preview | Out-Null
 . ./LocalAI.ps1
 Add-Type -Path ./EhkoCpu.cs
@@ -9,7 +9,7 @@ $null=Select-EhkoPhrase 'code' '' -NoLibrary
 if($starts -ne 1 -or ($nextRun-[datetime]::UtcNow).TotalSeconds -lt 17){throw 'start'}
 $null=Select-EhkoPhrase 'code' '' -NoLibrary
 if($starts -ne 1){throw 'cooldown'}
-$cache[$testKey]=[Collections.Generic.Queue[string]]::new([string[]]@('Some assembly required','Still assembling the pieces'))
+$cache[$testKey]=[Collections.Generic.Queue[string]]::new([string[]]@('Some assembly required','Still assembling the pieces','Third','Fourth','Fifth','Sixth','Seventh'))
 $script:nextRun=[datetime]::MinValue;$cooldowns.Clear()
 if((Select-EhkoPhrase 'code' '' -NoLibrary) -ne 'Some assembly required' -or $starts -ne 1){throw 'full'}
 if((Select-EhkoPhrase 'code' '' -NoLibrary) -ne 'Still assembling the pieces' -or $starts -ne 2){throw 'refill'}

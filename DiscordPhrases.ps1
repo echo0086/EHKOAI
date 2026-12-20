@@ -97,6 +97,21 @@ function Get-AiGraceRemaining([bool]$enabled,[bool]$hasLine,[double]$elapsed){
     return [Math]::Max(0.0,60.0-$elapsed)
 }
 function Format-EhkoPhrase([string]$line){
+    if($script:specificity -eq 2 -and $script:youtubePlaying -and $script:youtubePlaying.Count -ge 5){
+        $author=[YouTubeInput]::SafeChannel($script:youtubePlaying[4])
+        if($author -and $author -notmatch $avoid){
+            $room=128-$line.Length-3
+            if($room -ge 5){
+                if($author.Length -gt $room){$author=$author.Substring(0,$room-1).TrimEnd()+'…'}
+                $prefix="$author | "
+                $topic=$script:spotTopic
+                if($topic -and $line -notmatch [regex]::Escape($topic) -and ($prefix.Length+$topic.Length+$line.Length+3) -le 128){
+                    return "$prefix$topic — $line"
+                }
+                return "$prefix$line"
+            }
+        }
+    }
     if($script:specificity -ne 2 -or !$script:spotTopic){return $line}
     if($line -match ('\b'+[regex]::Escape($script:spotTopic)+'\b')){return $line}
     $formatted=if($script:spotExcerpt -and $script:spotTopic -eq $script:spotExcerpt){'"'+$script:spotExcerpt+'" - '+$line}else{"$script:spotTopic - $line"}
@@ -10069,7 +10084,7 @@ function Test-StatusWindow {
     }
     if($script:youtubePlaying){
         $now=[YouTubeInput]::Read()
-        return ($options.Titles -and !$options.Paused -and $now -and $now[0] -eq $options.Display -and $now[1] -eq $script:youtubePlaying[1] -and $now[2] -ceq $script:youtubePlaying[2])
+        return ($options.Titles -and !$options.Paused -and $now -and $now[0] -eq $options.Display -and $now[1] -eq $script:youtubePlaying[1] -and $now[2] -ceq $script:youtubePlaying[2] -and ($specificity -ne 2 -or $now[4] -ceq $script:youtubePlaying[4]))
     }
     if($recapPage){return Test-RecapPage $recapPage}
     return [PhraseWindow]::ActiveOnSelected($script:sampleWindow)
@@ -10441,7 +10456,7 @@ while ($true) {
                 if($source -eq 'recapAI' -and $script:pendingSlot){
                     $deliveredSlot=$script:pendingSlot
                     Confirm-EhkoJoke $joke
-                    $refill=(!$batch -and !$cache[$deliveredSlot].Count -and $intervalSeconds -in 15,30)
+                    $refill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
                 }
                 $last=$phrase
                 if($theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
@@ -10456,7 +10471,7 @@ while ($true) {
                 $engineState='Connected'
                 if($refill -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
                     # Start a refill during the display interval. The next send rechecks the live context.
-                    try{$null=Select-EhkoPhrase 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}
+                    try{$null=Select-EhkoPhrase -RefillOnly 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}
                 }
             }else{$engineState='Not confirmed'}
             Wait-ForControl $intervalSeconds

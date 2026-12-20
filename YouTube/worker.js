@@ -25,7 +25,7 @@ function publish() {
   const list=enabled?[...tabs.values()].filter(x=>x.data && Date.now()-x.seen<13000)
     .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||Number(b.data.sound)-Number(a.data.sound)||
        Number(b.data.visible)-Number(a.data.visible)||b.order-a.order)
-    .slice(0,12).map(x=>({title:x.data.title,live:x.data.live,x:x.data.x,y:x.data.y,topics:cc?x.data.topics:[]})):[];
+    .slice(0,12).map(x=>({title:x.data.title,channel:typeof x.data.channel==="string"?x.data.channel.slice(0,60):"",live:x.data.live,x:x.data.x,y:x.data.y,topics:cc?x.data.topics:[]})):[];
   native.postMessage({playing:list});
 }
 function request() {

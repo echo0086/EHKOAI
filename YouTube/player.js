@@ -24,7 +24,12 @@
     last = id; lastTime = video.currentTime;
     if (Date.now()-moved > 16000) return null;
     const live = video.duration === Infinity || !!video.closest(".ytp-live");
-    return {title, live, topics:cc?captions.read(area,video,id):[], focus:document.hasFocus() && !document.hidden,
+    // Limit author lookup to the current video's owner, never recommendations or chat.
+    const owner=area.querySelector(shorts
+      ? "ytd-channel-name a, .ytReelChannelBarViewModelChannelName a, #channel-name a, yt-reel-channel-bar-view-model a[href^='/@']"
+      : "ytd-watch-metadata #owner #channel-name a, #upload-info #channel-name a, ytd-video-owner-renderer #channel-name a");
+    const channel=(owner?.textContent||"").replace(/\s+/g," ").trim().replace(/^@/,"");
+    return {title, channel:channel.length<=60?channel:"", live, topics:cc?captions.read(area,video,id):[], focus:document.hasFocus() && !document.hidden,
       visible:!document.hidden, sound:!video.muted && video.volume > 0,
       x:Math.round(screen.availLeft+screen.availWidth/2),y:Math.round(screen.availTop+screen.availHeight/2)};
   }

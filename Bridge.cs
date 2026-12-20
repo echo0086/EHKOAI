@@ -522,8 +522,14 @@ public sealed class YouTubeInput : IDisposable {
         file=MemoryMappedFile.CreateNew(Name,2048);
         view=file.CreateViewAccessor();
     }
-    public void Publish(string title,bool live,string display,string topics=""){
-        byte[] bytes=Encoding.UTF8.GetBytes(display+"\n"+(live?"1":"0")+"\n"+title+"\n"+topics);
+    public static string SafeChannel(string name){
+        if(String.IsNullOrWhiteSpace(name)||name.Length>60||
+            !System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[\p{L}\p{M}\p{N} &!+(),.'\u2019_\-]{1,60}\z")||
+            System.Text.RegularExpressions.Regex.IsMatch(name,@"(?i)https?|www\.|\.[a-z]{2,}\b|\d{7}|porn|nsfw|xxx|18\s*\+|adult only|erotic|nudity|onlyfans|sexual|casino|gambling"))return "";
+        return name.Trim();
+    }
+    public void Publish(string title,bool live,string display,string topics="",string channel=""){
+        byte[] bytes=Encoding.UTF8.GetBytes(display+"\n"+(live?"1":"0")+"\n"+title+"\n"+topics+"\n"+SafeChannel(channel));
         view.Write(0,0L);
         if(bytes.Length>1500)return;
         view.Write(8,bytes.Length);view.WriteArray<byte>(12,bytes,0,bytes.Length);
@@ -539,8 +545,9 @@ public sealed class YouTubeInput : IDisposable {
                 if(age<0||age>TimeSpan.TicksPerSecond*14||length<3||length>1500)return null;
                 byte[] b=new byte[length];v.ReadArray<byte>(12,b,0,length);
                 var fields=Encoding.UTF8.GetString(b).Split('\n');
-                if(stamp!=v.ReadInt64(0)||fields.Length<3||fields.Length>4||fields[2].Length>200)return null;
+                if(stamp!=v.ReadInt64(0)||fields.Length<3||fields.Length>5||fields[2].Length>200)return null;
                 if(fields.Length==3)return new[]{fields[0],fields[1],fields[2],""};
+                if(fields.Length==5)fields[4]=SafeChannel(fields[4]);
                 if(fields[3].Length>100 || !System.Text.RegularExpressions.Regex.IsMatch(fields[3],@"\A[a-z ,]*\z"))fields[3]="";
                 return fields;
             }
