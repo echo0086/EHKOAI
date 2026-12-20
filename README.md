@@ -1,4 +1,6 @@
-﻿# EHKOAI 2.3.5
+﻿# EHKOAI 2.3.6
+
+[Official website](https://manicformania.com/) · [Setup guide](https://manicformania.com/#setup) · [FAQ](https://manicformania.com/#faq)
 
 ## [Download EHKOAI for Windows x64 (.exe)](https://github.com/echo0086/EHKOAI/releases/latest/download/EHKOAI-Setup.exe)
 
@@ -12,7 +14,7 @@ On a new Windows x64 PC, run **EHKOAI-Setup.exe**. Choose **Get Discord** in set
 
 Open **EHKOAI.exe** to view the dashboard. It starts the background rotator if needed. Close the window to leave the rotator running. If you run the offline setup, keep the installed folder together. Discord desktop must be open to show activity. EHKOAI retries when Discord is closed.
 
-Other people viewing your shared Discord Rich Presence can use **Download EHKOAI** to open the latest public release and select **EHKOAI-Setup.exe**. This button is part of the activity card.
+Other people viewing your shared Discord Rich Presence can use **Visit EHKOAI** to open [manicformania.com](https://manicformania.com/) for downloads and setup instructions. You can also click the website link below the EHKOAI name in the Windows dashboard. This button is part of the activity card.
 
 ## Optional Groq Free
 

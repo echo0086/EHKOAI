@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.3.5.0")]
+[assembly:AssemblyVersion("2.3.6.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -169,6 +169,11 @@ partial class PanelApp {
         Find<Button>("Update").Click+=UpdateApp;
         Find<Button>("ChatRecap").Click+=(s,e)=>OpenRecap();
         window.IsVisibleChanged+=(s,e)=>{if(!window.IsVisible && recap!=null)recap.Hide();};
+        var website=(System.Windows.Documents.Hyperlink)window.FindName("Website");
+        website.Click+=(s,e)=>{
+            try{Process.Start(new ProcessStartInfo("https://manicformania.com/"){UseShellExecute=true});}
+            catch{MessageBox.Show(window,"Visit https://manicformania.com/ in your browser.","EHKOAI website");}
+        };
         Find<Button>("GetDiscord").Click+=(s,e)=>{
             try{Process.Start(new ProcessStartInfo("https://discord.com/download"){UseShellExecute=true});}
             catch{MessageBox.Show(window,"Open https://discord.com/download in your browser to get Discord desktop.","Get Discord");}

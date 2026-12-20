@@ -17,7 +17,7 @@ function Start-EhkoBatch($context,$key){$script:batch=@{key=$key;title=''}}
 function Wait-ForControl([double]$seconds,[switch]$WakeOnAI){}
 function Send-Frame($op,$body){
     $activity=($body|ConvertFrom-Json).args.activity
-    if($activity.buttons.Count -ne 1 -or $activity.buttons[0].label -cne 'Download EHKOAI' -or $activity.buttons[0].url -cne 'https://github.com/echo0086/EHKOAI/releases/latest'){throw 'Discord download button'}
+    if($activity.buttons.Count -ne 1 -or $activity.buttons[0].label -cne 'Visit EHKOAI' -or $activity.buttons[0].url -cne 'https://manicformania.com/'){throw 'Discord download button'}
     $script:frames++
 }
 function Receive-Frame {return @{nonce=$nonce;data=@{details=$phrase;status_display_type=$(if($reject){0}else{2})}}}
