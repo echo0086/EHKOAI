@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
@@ -9,10 +9,10 @@ using System.ComponentModel;
 using System.Collections.Generic;
 using System.Threading;
 [assembly: AssemblyTitle("EHKOAI Setup")]
-[assembly: AssemblyDescription("Offline, per-user setup for EHKOAI")]
+[assembly: AssemblyDescription("Per-user setup for EHKOAI")]
 [assembly: AssemblyProduct("EHKOAI")]
-[assembly: AssemblyVersion("2.2.0.0")]
-[assembly: AssemblyFileVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 internal sealed class Entry {
     internal string Name, Hash;
     internal long Size;
@@ -31,6 +31,8 @@ internal static partial class Setup {
                 return 0;
             } catch(Exception e) {Console.Error.WriteLine(e.ToString()); return 4; }
         }
+        int pid;
+        if(args.Length==2 && args[0]=="--update" && int.TryParse(args[1],out pid) && pid>0)return Update(pid);
         if(args.Length!=0)return 2;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -113,6 +115,64 @@ internal static partial class Setup {
             Directory.CreateDirectory(path);
         }
     }
+    const string Model="Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
+    const long ModelBytes=2497281120L;
+    const string ModelHash="3605803B982CB64AEAD44F6C1B2AE36E3ACDB41D8E46C8A94C6533BC4C67E597";
+    static bool PrepareModel(string fresh,BackgroundWorker worker){
+        if(File.Exists(Path.Combine(fresh,Model)))return false;
+        string installed=Path.Combine(Home,Model);
+        if(File.Exists(installed) && new FileInfo(installed).Length==ModelBytes){
+            using(var sha=SHA256.Create())using(var src=File.OpenRead(installed))
+                if(BitConverter.ToString(sha.ComputeHash(src)).Replace("-","")==ModelHash)return false;
+        }
+        if(new DriveInfo(Path.GetPathRoot(fresh)).AvailableFreeSpace<ModelBytes+33554432)throw new IOException("Please free 2.7 GB for the local model.");
+        var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/"+Model);
+        req.Timeout=60000;req.ReadWriteTimeout=60000;
+        using(var response=req.GetResponse())
+        using(var src=response.GetResponseStream())
+        using(var dst=new FileStream(Path.Combine(fresh,Model),FileMode.CreateNew,FileAccess.Write))
+        using(var sha=SHA256.Create()){
+            if(response.ResponseUri.Scheme!="https")throw new InvalidDataException("Insecure model download.");
+            var buffer=new byte[1048576];int count,prev=-1;long total=0;
+            while((count=src.Read(buffer,0,buffer.Length))>0){
+                if(worker!=null && worker.CancellationPending)throw new OperationCanceledException();
+                total+=count;
+                if(total>ModelBytes)throw new InvalidDataException("Unexpected model size.");
+                sha.TransformBlock(buffer,0,count,buffer,0);
+                dst.Write(buffer,0,count);
+                int pct=(int)(total*99/ModelBytes);
+                if(worker!=null && prev!=pct){worker.ReportProgress(pct,"Downloading Qwen from Hugging Face");prev=pct;}
+            }
+            sha.TransformFinalBlock(new byte[0],0,0);
+            if(total!=ModelBytes || BitConverter.ToString(sha.Hash).Replace("-","")!=ModelHash)
+                throw new InvalidDataException("Qwen download failed verification. Please retry.");
+        }
+        return true;
+    }
+    static int Update(int pid){
+        string app=Path.Combine(Home,"EHKOAI.exe");
+        if(!File.Exists(app))return 3;
+        try{
+            try{
+                using(var previous=System.Diagnostics.Process.GetProcessById(pid)){
+                    if(!String.Equals(previous.MainModule.FileName,app,StringComparison.OrdinalIgnoreCase))return 5;
+                    if(!previous.WaitForExit(20000))throw new IOException("Please close EHKOAI before retrying.");
+                }
+            }catch(ArgumentException){}catch(InvalidOperationException){}
+            for(int i=0;i<80;i++){
+                try{using(var f=File.Open(app,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}break;}
+                catch(IOException){Thread.Sleep(200);}
+            }
+            Install(null);
+        }catch(Exception error){
+            MessageBox.Show("The update could not finish.\r\n"+error.Message,"EHKOAI update");
+            return 4;
+        }finally{
+            try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(app){WorkingDirectory=Home,UseShellExecute=false});}
+            catch{MessageBox.Show("Please reopen EHKOAI from the Start menu.","EHKOAI");}
+        }
+        return 0;
+    }
     internal static void Install(BackgroundWorker worker) {
         string parent=Path.GetDirectoryName(Home);
         string work=Path.Combine(parent,".EHKOAI-stage-"+Guid.NewGuid().ToString("N"));
@@ -121,16 +181,22 @@ internal static partial class Setup {
         List<string> updated=new List<string>();
         try {
             Extract(fresh,worker);
-            if(worker.CancellationPending)throw new OperationCanceledException();
-            worker.ReportProgress(100,"Finishing installation");
+            var payload=new List<Entry>(Files);
+            if(PrepareModel(fresh,worker))payload.Add(new Entry(Model,ModelBytes,ModelHash));
+            if(worker!=null && worker.CancellationPending)throw new OperationCanceledException();
+            if(worker!=null)worker.ReportProgress(100,"Finishing installation");
             if(!Directory.Exists(Home)){ Directory.Move(fresh,Home); return; }
             SafeDirectory(Home);
             try {
-                foreach(Entry e in Files){
+                foreach(Entry e in payload){
                     EnsurePath(Home,e.Name);
                     string target=Path.Combine(Home,e.Name),temp=Path.Combine(fresh,e.Name),old=Path.Combine(backup,e.Name);
                     if(File.Exists(target)){
                         if((File.GetAttributes(target)&FileAttributes.ReparsePoint)!=0)throw new IOException("The target file is redirected. "+e.Name);
+                        if(new FileInfo(target).Length==e.Size){
+                            using(var sha=SHA256.Create())using(var existing=File.OpenRead(target))
+                                if(BitConverter.ToString(sha.ComputeHash(existing)).Replace("-","")==e.Hash)continue;
+                        }
                         Directory.CreateDirectory(Path.GetDirectoryName(old));
                         File.Replace(temp,target,old);
                     } else File.Move(temp,target);
@@ -247,7 +313,7 @@ internal sealed class InstallerForm:Form {
         ClientSize=new Size(600,620); BackColor=Color.White;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         TextLine("EHKOAI",22,48,23,FontStyle.Bold,Color.FromArgb(73,58,174));
-        TextLine("Install the Discord activity app and local AI model for your Windows account. Setup needs 2.7 GB free and works offline.",82,60,10.5f,FontStyle.Regular,Color.FromArgb(45,49,63));
+        TextLine("Install the Discord activity app and local AI model for your Windows account. Allow 2.7 GB. Missing model files download from Hugging Face.",82,60,10.5f,FontStyle.Regular,Color.FromArgb(45,49,63));
         TextLine("To share activity, keep Discord desktop running and signed in. You can install it later. No developer app or ID is needed.",138,50,10,FontStyle.Regular,Color.FromArgb(40,44,56));
         const string discordUrl="https://discord.com/download";
         var discord=new LinkLabel(){Text="Get Discord",AutoSize=true,LinkColor=Color.FromArgb(73,58,174)};

@@ -82,6 +82,7 @@
 <Grid Margin="1,12,1,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock Name="Footer" Style="{StaticResource Note}" HorizontalAlignment="Left" Margin="0,0,12,0"/>
 <StackPanel Grid.Column="1" Orientation="Horizontal">
+<Button Name="Update" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Check GitHub for updates. If available, install and restart EHKOAI automatically.">Update</Button>
 <Button Name="ChatRecap" Background="#473181" BorderBrush="#8664C6" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Opt in to a private, local recap of a Twitch channel">Twitch recap</Button>
 <Button Name="GetDiscord" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Download Discord desktop from discord.com. Open it and sign in to show your activity.">Get Discord ↗</Button>
 </StackPanel>

@@ -1,4 +1,10 @@
-# EHKOAI release signing
+﻿# EHKOAI release signing
+
+## GitHub releases
+
+Update the version in Panel.cs, release/Setup.cs, release/setup.manifest and release/build.ps1 together. From the repository root, run `.\restore.ps1`, `.\test.ps1`, `.\build.ps1` and `.\release\build.ps1 -Online -Unsigned` for an unsigned download. For a signed build, use the signing options below with `-Online` and omit `-Unsigned`.
+
+Publish the verified setup as **EHKOAI-Setup.exe** in a stable release tagged `vMAJOR.MINOR.PATCH` matching the executable. GitHub supplies the asset digest. Mark it as latest after the upload completes. Keep the filename stable for both the README and the dashboard. The full offline setup exceeds GitHub's per-asset size limit.
 
 The regular build requires an identity and the Windows SDK x64 SignTool. It packages the current EHKOAI.exe from the adjacent EHKOAI folder. Rebuild that executable after changing the dashboard source. Run the commands below in PowerShell from this folder.
 

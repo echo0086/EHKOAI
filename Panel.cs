@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.2.0.0")]
+[assembly:AssemblyVersion("2.3.0.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -166,6 +166,7 @@ partial class PanelApp {
         try{settings=EhkoSettings.Load();}catch{settings=new EhkoSettings{Paused=true};problem="Invalid settings. Restore defaults to repair.";}
         SyncControls();
         SetupSpecificity();
+        Find<Button>("Update").Click+=UpdateApp;
         Find<Button>("ChatRecap").Click+=(s,e)=>OpenRecap();
         window.IsVisibleChanged+=(s,e)=>{if(!window.IsVisible && recap!=null)recap.Hide();};
         Find<Button>("GetDiscord").Click+=(s,e)=>{

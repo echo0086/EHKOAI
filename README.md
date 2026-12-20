@@ -1,4 +1,12 @@
-﻿# EHKOAI 2.2
+﻿# EHKOAI 2.3
+
+## [Download EHKOAI for Windows x64 (.exe)](https://github.com/echo0086/EHKOAI/releases/latest/download/EHKOAI-Setup.exe)
+
+[Release notes and checksums](https://github.com/echo0086/EHKOAI/releases/latest) · Sign in with a GitHub account that has access to this private repository.
+
+The installer is unsigned. Windows may show a warning. The first installation downloads approximately 2.5 GB of Qwen model data from Hugging Face and verifies its SHA-256. Upgrades reuse the verified model.
+
+**Already installed?** In version 2.3 or later, select **Update** at the bottom of the dashboard. EHKOAI checks the latest stable GitHub release, verifies its size, SHA-256 and version, then installs and restarts automatically if newer. Preferences and encrypted keys are kept. For the private repository, install [GitHub CLI](https://cli.github.com/) in its default Windows location and run `gh auth login` once. If you are upgrading from 2.2, quit EHKOAI from the tray and run the download above once.
 
 On a new Windows x64 PC, run **EHKOAI-Setup.exe**. Choose **Get Discord** in setup or the dashboard to open [Discord’s official download page](https://discord.com/download). Install the desktop client and sign in. EHKOAI includes its public application ID. You do not need a developer account, bot token or API key. If prompted, install the Microsoft Visual C++ x64 runtime for local AI. Built-in phrases work without it.
 
