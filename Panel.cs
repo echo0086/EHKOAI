@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.4.3.0")]
+[assembly:AssemblyVersion("2.4.4.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -229,7 +229,7 @@ partial class PanelApp {
             Label("AIState","AI · "+info[3]);
             string uptime=(int)elapsed.TotalHours+"h "+elapsed.Minutes+"m";
             if(info[9].Length==0) {
-                Label("Phrase",settings.Paused?"Updates are paused.":"Waiting for the first phrase…");
+                Label("Phrase",settings.Paused?"Updates are paused.":"Waiting for eligible activity…");
                 Label("Origin","Focus an eligible app on the selected display.");
             }else{
                 Label("Phrase",info[9]);
@@ -237,9 +237,9 @@ partial class PanelApp {
             }
             if(state=="Panel in focus")note="Switch back to an app to continue updating.";
             if(state=="Waiting for display")note="Focus a window on the selected monitor to resume.";
-            if(state=="Privacy hold")note="This window is excluded. Your last activity stays in place.";
+            if(state=="Privacy hold")note="This window is excluded. Activity clears after 5 minutes without an eligible app.";
             if(state=="Waiting for Discord")note="Open Discord desktop and sign in. EHKOAI connects automatically.";
-            if(state=="Paused")note="Updates are paused. Your last activity stays in place.";
+            if(state=="Paused")note="Updates are paused. Resume to detect activity.";
             if(info[10]!=settings.Code)note="Applying settings…";
             else if((DateTime.Now-saved).TotalSeconds<3)note="Settings saved and applied.";
         }

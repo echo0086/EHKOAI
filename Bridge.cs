@@ -524,6 +524,12 @@ public static class PhraseWindow {
     }
     public static bool ActiveOnSelected(IntPtr window){
         if(window==IntPtr.Zero||window!=GetForegroundWindow()||IsIconic(window))return false;
+        // The desktop and taskbar have no foreground app to describe.
+        var name=new StringBuilder(80);
+        GetClassName(window,name,name.Capacity);
+        switch(name.ToString()){
+            case "Progman":case "WorkerW":case "Shell_TrayWnd":case "Shell_SecondaryTrayWnd":return false;
+        }
         return OnSelected(window);
     }
     public static bool OnSelected(IntPtr window){

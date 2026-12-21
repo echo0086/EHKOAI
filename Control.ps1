@@ -88,12 +88,20 @@ function Publish-EhkoState {
         [EhkoBridge]::Publish(($fields -join [char]10))
     }catch{}
 }
-function Wait-ForControl([double]$seconds,[switch]$WakeOnAI) {
+function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivity) {
     $until=[DateTime]::UtcNow.AddSeconds($seconds)
     $heartbeat=[datetime]::MinValue
+    $nextCheck=[datetime]::UtcNow.AddSeconds(10)
     while($true){
         if(Sync-EhkoSettings){return}
         if($sharedPage -and ![EhkoRecap]::Sharing($sharedPage.Channel)){return}
+        # Keep the inactivity clock independent of long rotation intervals.
+        if($WatchActivity -and $shown -and [datetime]::UtcNow -ge $nextCheck -and [datetime]::UtcNow -lt $until){
+            $script:titleHint=$script:originalHeadline=''
+            $current=Get-CurrentPool
+            Update-ActivityTimeout (Test-EligibleActivity $current)
+            $nextCheck=[datetime]::UtcNow.AddSeconds(10)
+        }
         if($batch -and $aiModuleLoaded){
             try {
                 if($options.GamePause -and ([EhkoCpu]::GameRunning() -or [EhkoCpu]::BusyWindow())){

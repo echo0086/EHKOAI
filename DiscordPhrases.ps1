@@ -10093,12 +10093,26 @@ function Test-StatusWindow {
     if($recapPage){return Test-RecapPage $recapPage}
     return [PhraseWindow]::ActiveOnSelected($script:sampleWindow)
 }
-function Clear-RecapStatus {
+$script:emptySince=$null
+function Test-EligibleActivity($pool) {
+    return ($pool -and $pool -notin 'panel','hold','wander' -and (Test-StatusWindow))
+}
+function Update-ActivityTimeout([bool]$eligible,[datetime]$now=[datetime]::UtcNow) {
+    if($eligible -or !$script:shown -or $options.Paused){
+        $script:emptySince=$null
+    }elseif($null -eq $script:emptySince){
+        $script:emptySince=$now
+    }elseif(($now-$script:emptySince).TotalSeconds -ge 300){
+        Clear-EhkoActivity
+    }
+}
+function Clear-EhkoActivity {
     $nonce=[guid]::NewGuid().ToString()
     $clear=@{cmd='SET_ACTIVITY';nonce=$nonce;args=@{pid=$PID;activity=$null}}
     Send-Frame 1 ($clear | ConvertTo-Json -Depth 5 -Compress)
     do { $reply=Receive-Frame } until ($reply.nonce -eq $nonce)
     if($reply.evt -eq 'ERROR'){throw 'Discord could not clear activity'}
+    $script:emptySince=$null
     $script:shown=''
     $script:shownSource=''
     $script:kickInputs=''
@@ -10371,11 +10385,15 @@ while ($true) {
             [void](Sync-EhkoSettings)
             if($sharedPage -and ($badSettings -or $options.Paused -or !$options.Titles -or $specificity -ne $sharedMode -or
                 ![EhkoRecap]::Sharing($sharedPage.Channel))){
-                Clear-RecapStatus
+                Clear-EhkoActivity
             }
-            if ($badSettings -or $options.Paused) { $grace=$null; Wait-ForControl 2; continue }
+            if ($badSettings -or $options.Paused) {
+                Update-ActivityTimeout $false
+                $grace=$null; Wait-ForControl 2; continue
+            }
             $pool = Get-CurrentPool
-            # A channel change alone never clears Discord. Replace the old activity in one SET_ACTIVITY.
+            $eligible=Test-EligibleActivity $pool
+            Update-ActivityTimeout $eligible
             if ($pool -eq 'panel') { $grace=$null; $engineState='Panel in focus'; Wait-ForControl 2; continue }
             if ($CheckFirstUpdate) {
                 Write-Output ("Title topic matched: " + ($pool -like 'video-*' -or $pool -like 'stream-*'))
@@ -10383,8 +10401,7 @@ while ($true) {
                 Write-Output ("Page skipped: " + ($pool -in 'hold','wander'))
                 if ($pool -like 'stream*' -or [datetime]::UtcNow -gt $checkUntil) { $CheckFirstUpdate = $false }
             }
-            # Leave the previous activity untouched on unapproved browser pages.
-            if ($pool -in 'hold','wander' -or !(Test-StatusWindow)) {
+            if (!$eligible) {
                 $grace=$null
                 $script:originalHeadline=''
                 $script:titleHint=''
@@ -10522,7 +10539,7 @@ while ($true) {
                     try{$null=Select-EhkoPhrase -RefillOnly 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}
                 }
             }else{$engineState='Not confirmed'}
-            Wait-ForControl $intervalSeconds
+            Wait-ForControl $intervalSeconds -WatchActivity
         }
     } catch { $engineState="Waiting for Discord"; Write-Warning "Activity unavailable. Retrying." }
     finally { if ($pipe) { $pipe.Dispose() }; if ($aiModuleLoaded) { Stop-EhkoBatch } }
