@@ -7,6 +7,25 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 
 // A separate, short-lived playback signal. Viewer badges never enter the Discord feed.
+// One tracker per consumer. A gap with active cues can bridge a short pause,
+// but a channel change, missing player or loss of cues clears it immediately.
+public sealed class KickCaptionWindow {
+    string channel="",topic="",next="";
+    long last,first;
+    public string Observe(string id,string value,bool cue,long now){
+        if(id!=channel||now<last||now-last>=10000||!cue){
+            channel=id;topic=next="";
+        }
+        if(String.IsNullOrEmpty(id))return "";
+        if(String.IsNullOrEmpty(value)){next="";return topic;}
+        if(topic==""||topic==value){topic=value;last=now;next="";}
+        else{
+            if(next!=value){next=value;first=now;}
+            if(now-first>=4000){topic=value;last=now;next="";}
+        }
+        return topic;
+    }
+}
 public sealed class KickView : IDisposable {
     static readonly string Name=@"Local\EHKOAI_Kick_1_"+WindowsIdentity.GetCurrent().User.Value;
     readonly MemoryMappedFile file=MemoryMappedFile.CreateNew(Name,1024);
@@ -292,9 +311,10 @@ public sealed class EhkoRecap : IDisposable {
         string reaction=Reaction(previous);
         if(reaction=="")reaction="none";
         else if(fields[3]!="")reaction=fields[3]+" · "+reaction;
-        return live+"\nLast confirmed AI status · Captions: "+(fields[1]==""?"none":fields[1])+"  /  Chat: "+reaction;
+        string label=info.Length>16&&info[16]=="adapter"?"Last confirmed AI status (trained)":"Last confirmed AI status";
+        return live+"\n"+label+" · Captions: "+(fields[1]==""?"none":fields[1])+"  /  Chat: "+reaction;
     }
-    static string Reaction(int code){return ValidCode(code)?Lead(code):"";}
+    public static string Reaction(int code){return ValidCode(code)?Lead(code):"";}
     static string Lead(int code){int d=(code>>10)&63;return d>0?Detail(d):Leads[code&31];}
     static readonly string[] MoodNames={"neutral","hyped","laughing","tense","cozy","frustrated","supportive","mixed","surprised","confused","nostalgic","debating","impressed","impatient"};
     static readonly string[] StyleNames={"dry","playful","dramatic"};

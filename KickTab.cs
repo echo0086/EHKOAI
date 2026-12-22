@@ -279,6 +279,8 @@ partial class PanelApp {
                 var chat=chats[n];
                 string desc=chat.Describe(out theme,out mood,out detail,out other,out hints,EhkoRecap.Detail);
                 if(other>0)desc+=" "+EhkoRecap.Detail(other);
+                // Keep the ten-minute summary for reading. Only recent evidence can drive a status.
+                chat.Describe(out theme,out mood,out detail,out other,out hints,EhkoRecap.Detail,true);
                 string game=games[n];
                 string topics=EhkoRecap.KickTopics(n,view,EhkoRecap.DetailedCode(theme,mood,0,detail),hints,
                     sharing,specificity.SelectedIndex,settings!=null&&settings.AI,info);

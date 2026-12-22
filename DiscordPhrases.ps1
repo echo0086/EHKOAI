@@ -10116,6 +10116,7 @@ function Clear-EhkoActivity {
     $script:shown=''
     $script:shownSource=''
     $script:kickInputs=''
+    $script:confirmedModel=''
     $script:lastSeen=0
     $script:sharedPage=$null
     Publish-EhkoState
@@ -10221,11 +10222,21 @@ function Get-BackgroundStream {
         return 'stream'
     }
 }
+function Get-KickCaption($view){
+    if(!$view -or !$options.Titles -or $options.Paused -or $specificity -le 0 -or
+        ![EhkoRecap]::Sharing('kick.'+$view[1]) -or ($view[6] -and $view[6] -match $avoid)){
+        $script:kickWindow=$null
+        return ''
+    }
+    if(!$script:kickWindow){$script:kickWindow=[KickCaptionWindow]::new()}
+    $id=$options.Display+'|'+$view[1]
+    return $script:kickWindow.Observe($id,$view[6],($view.Count -gt 7 -and $view[7] -eq '1'),[long]([datetime]::UtcNow.Ticks/10000))
+}
 function Get-KickPool($view){
     if(!$view){return}
     $channel='kick.'+$view[1]
     if(![EhkoRecap]::Sharing($channel)){return}
-    $topic=if($specificity -gt 0 -and $view.Count -gt 6 -and $view[6] -and $view[6] -notmatch $avoid){$view[6]}else{''}
+    $topic=Get-KickCaption $view
     $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero;Topic=$topic}
     $game=[EhkoRecap]::Game($channel)
     if($game){return Get-TwitchGamePool $game}
@@ -10481,7 +10492,7 @@ while ($true) {
             if($theme -ge 0 -and $clues -and [EhkoRecap]::Hints($recapPage.Channel,$theme) -ne $clues){Wait-ForControl 1;continue}
             if($captionTopic -and $recapPage.Kick -and $source -in 'local','recapAI'){
                 $stillPlaying=[KickView]::Read($options.Display)
-                if(!$stillPlaying -or ('kick.'+$stillPlaying[1]) -cne $recapPage.Channel -or $stillPlaying[6] -cne $captionTopic){Wait-ForControl 1;continue}
+                if(!$stillPlaying -or ('kick.'+$stillPlaying[1]) -cne $recapPage.Channel -or (Get-KickCaption $stillPlaying) -cne $captionTopic){Wait-ForControl 1;continue}
             }elseif($captionTopic -and !$recapPage.Kick){
                 $stillPlaying=[CaptionSignal]::Read()
                 if(!$stillPlaying -or $stillPlaying[0] -ne $recapPage.Channel -or $stillPlaying[2] -ne $captionTopic){Wait-ForControl 1;continue}
@@ -10521,6 +10532,7 @@ while ($true) {
                 # Snapshot only after Discord accepts. Delivery keys hold the reaction
                 # and caption stable, but mood and style can drift while generating.
                 $script:kickInputs=''
+                $script:confirmedModel=if($source -eq 'recapAI' -and $script:usedAdapter){'adapter'}else{''}
                 if($recapPage.Kick -and $source -in 'local','recapAI' -and $specificity -gt 0){
                     $subject=if($source -eq 'recapAI'){$script:kickSubject}else{''}
                     $script:kickInputs=@($recapPage.Channel,$captionTopic,$theme,$subject) -join '|'
@@ -10534,7 +10546,7 @@ while ($true) {
                         $null=Select-EhkoPhrase -RefillOnly $pool $last -NoLibrary
                     }catch{}finally{$script:titleHint='';$script:originalHeadline=''}
                 }
-                if($refill -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
+                if($refill -and !$recapPage.Kick -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
                     # Start a refill during the display interval. The next send rechecks the live context.
                     try{$null=Select-EhkoPhrase -RefillOnly 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}
                 }

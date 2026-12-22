@@ -283,7 +283,7 @@ internal sealed class ChatSummary
     internal string Describe(out int theme,out int mood){int first,second;return Describe(out theme,out mood,out first,out second);}
     internal string Describe(out int theme,out int mood,out int detail,out int extra)
     {string unused;return Describe(out theme,out mood,out detail,out extra,out unused);}
-    internal string Describe(out int theme,out int mood,out int detail,out int extra,out string clues,Func<int,string> detailText=null)
+    internal string Describe(out int theme,out int mood,out int detail,out int extra,out string clues,Func<int,string> detailText=null,bool liveStatus=false)
     {
         clues="";
         theme=-1;mood=0;detail=0;extra=0;
@@ -297,7 +297,8 @@ internal sealed class ChatSummary
             long now=clock();Expire(now);
             foreach(var s in recent){
                 int seconds=(int)((now-s.At)/Stopwatch.Frequency);
-                int value=(int)Math.Round(1000*Math.Pow(0.5,seconds/120.0));
+                if(liveStatus && seconds>=60)continue;
+                int value=(int)Math.Round(1000*Math.Pow(0.5,seconds/(liveStatus?15.0:120.0)));
                 count+=s.Count;
                 weightedMessages+=(long)s.Count*value;
                 int laughValue=(int)Math.Round(1000*Math.Pow(0.5,seconds/45.0));
@@ -311,13 +312,13 @@ internal sealed class ChatSummary
                 for(int i=0;i<hits.Length;i++){raw[i]+=s.Topics[i];hits[i]+=s.Topics[i]*value;}
             }
         }
-        string prefix=count+(count==1?" message":" messages")+" · rolling 10 min. ";
+        string prefix=count+(count==1?" message":" messages")+(liveStatus?" · last minute. ":" · rolling 10 min. ");
         if(count==0)return prefix+"Waiting for chat.";
         if(count<2)return prefix+"Waiting for another comment.";
         int first=-1,second=-1;
         const int minimum=2;
         var terms=new List<int>();
-        foreach(var item in mentions)if(item.Value.Count>=minimum)terms.Add(item.Key);
+        foreach(var item in mentions)if(item.Value.Count>=minimum&&(!liveStatus||item.Value.Age<30))terms.Add(item.Key);
         terms.Sort((a,b)=>{
             int rank=mentions[b].Rank(b).CompareTo(mentions[a].Rank(a));
             if(rank!=0)return rank;

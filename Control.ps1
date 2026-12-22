@@ -84,7 +84,7 @@ function Publish-EhkoState {
         }
         $viewed='0'
         if($currentStream -and $recapPage.Viewed -eq '1'){$viewed='1'}
-        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs)
+        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs,$script:confirmedModel,$script:adapterReady,$script:pairStarts,$script:pairAccepted,$script:pairResult)
         [EhkoBridge]::Publish(($fields -join [char]10))
     }catch{}
 }
@@ -115,6 +115,7 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivi
             }
         }
         if([DateTime]::UtcNow -ge $heartbeat){
+            if($recapPage.Kick){$null=Get-KickCaption ([KickView]::Read($options.Display))}
             Publish-EhkoState
             $heartbeat=[DateTime]::UtcNow.AddSeconds(2)
         }

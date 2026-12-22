@@ -3,6 +3,9 @@ $script:aiRoot=$PSScriptRoot
 . "$PSScriptRoot\Groq.ps1"
 $script:aiReady=$false
 $script:batch=$null
+$script:pairStarts=0
+$script:pairAccepted=0
+$script:pairResult='idle'
 $script:cache=@{}
 # The public video ID is local-only. Encode case for PowerShell's case-insensitive keys.
 function Get-EhkoVideoKey($video){
@@ -45,7 +48,19 @@ $script:titleHint=''
 $script:originalHeadline=''
 $script:knownWords=@{}
 $script:avoid='(?i)https?|www\.|@|\d{3}|\b(?:address|explicit|nsfw|sex|porn|nude|suicide|kill|murder|hate|die|drugs|nazi|bitch|shit|fuck|asshole|slut|retard|racist|bank|credit|wallet|money|invest|loan|password|secret|token|private|account|phone|email|follow|subscribe|click|download|donate|send|message|buy|sell|urgent|crypto|login|sign in|dm|instructions?|ignore|system|prompt|assistant|discord|channel|usernames?|politics|religion|medical|diagnosis|medical|depression|anxiety|sick|cancer|death|address|identity|passwords?|contact|weapon|violence|gore|gambling|adult|leak|onlyfans|naked|casino)\b'
+$script:adapterReady=$false
+$script:kickExpiry=@{}
+function Test-RecapAdapter {
+    try {
+        $file=Join-Path $aiRoot 'EHKOAI-Recap.gguf'
+        $sha=[Security.Cryptography.SHA256]::Create()
+        try{$hash=[BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($file))).Replace('-','')}
+        finally{$sha.Dispose()}
+        return $hash -eq '4A78EFFA0F778DCCCFEC45AFF88709F90BA5314550614220658CBF4E5704C76F'
+    }catch{return $false}
+}
 function Initialize-Ehko {
+    $script:adapterReady=Test-RecapAdapter
     try {
         if (!(Test-Path -LiteralPath "$aiRoot\runtime\llama-completion.exe") -or !(Test-Path -LiteralPath "$aiRoot\Qwen3-4B-Instruct-2507-Q4_K_M.gguf")) { return }
         if (!('EhkoCpu' -as [type])) { Add-Type -Path "$aiRoot\EhkoCpu.cs" }
@@ -82,7 +97,30 @@ function Set-EhkoHint([string]$headline) {
 function Test-EhkoPause([string]$pool,[int]$load,[long]$available) {
     return ($pool -in 'hold','wander' -or $load -ge 55 -or $available -lt 8192 )
 }
-function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20) {
+# Optional local adapter trained on synthetic chat/CC pairs. Keep the base
+# generator for Vague, missing signals and all non-recap activities.
+function Get-EhkoRecapAdapterPrompt([int]$code,[string]$subject,[string]$caption){
+    if($specificity -le 0 -or $code -lt 0 -or $subject -cnotmatch '^[a-z]{3,18}( [a-z]{3,18}){0,2}$' -or
+       $caption -cnotmatch '^[a-z ]{3,40}$' -or $subject -match $avoid -or $caption -match $avoid){return}
+    $chat=[EhkoRecap]::Reaction($code)
+    if(!$chat){return}
+    $mood=[EhkoRecap]::Mood([EhkoRecap]::MoodIndex($code))
+    $humor=[EhkoRecap]::Style(($code -shr 8) -band 3)
+    $include=if($subject -eq $caption){"'$subject'"}else{"'$subject' and '$caption'"}
+    $prompt="Chat: $chat Subject: $subject. Captions: $caption. Mood: $mood. Write two $humor, funny reactions. Include $include verbatim in EACH line. No invented events, names or quotes. Family friendly. One per line, 5-10 words."
+    return @{prompt=$prompt;subject=$subject;caption=$caption}
+}
+function Test-EhkoGroundedLine($line,$pair){
+    # Reject incomplete thoughts, missing anchors and common play-by-play claims.
+    $subject='\b'+[regex]::Escape($pair.subject)+'\b'
+    $caption='\b'+[regex]::Escape($pair.caption)+'\b'
+    if($line -notmatch '[.!?]$' -or $line -notmatch $subject -or $line -notmatch $caption){return $false}
+    if([regex]::Matches($line,$subject,'IgnoreCase').Count -gt 1 -or [regex]::Matches($line,$caption,'IgnoreCase').Count -gt 1){return $false}
+    $extra=($line -replace $caption,' ') -replace $subject,' '
+    if(($line -split '\s+').Count -gt 13 -or $extra -match '\b(?:verbatim|responses?|captions?|subject|topics?|instructions?|sentences?|word count|each line|line one|line two|budget|department)\b'){return $false}
+    return ($extra -notmatch '\b(?:just|finally|shows?|showed|spotted|caught|won|lost|defeated|missed|happened|confirmed|said|says|announced|scored|died|beat|doing|appears?|broken|announces|happening|fails?|failed|hits?|landed|crashed|dropped|tries|tried|sees|saw)\b')
+}
+function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20,$pair=$null) {
     $exe="$aiRoot\runtime\llama-completion.exe"
     $model="$aiRoot\Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
     if(!(Test-Path -LiteralPath $model)){throw 'Missing model'}
@@ -121,6 +159,12 @@ function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20) {
         }
     }
     if($key.StartsWith('recap|')){$prompt+=" Plain text. No numbering or emojis. Use $style."}
+    if($pair){
+        if(!(Test-RecapAdapter)){$script:adapterReady=$false;return}
+        $prompt=$pair.prompt
+        $si.Arguments=($si.Arguments -replace ' -n \d+ ',' -n 160 ')+' --lora-scaled "..\EHKOAI-Recap.gguf:0.55"'
+        $budget=1
+    }
     $p=[Diagnostics.Process]::new()
     $p.StartInfo=$si
     $parent=[Diagnostics.Process]::GetCurrentProcess()
@@ -144,7 +188,7 @@ function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20) {
         $stderr=$p.StandardError.ReadToEndAsync()
         $p.StandardInput.WriteLine($prompt)
         $p.StandardInput.Close()
-        $script:batch=@{budget=$budget;proc=$p;reader=$stream;seen=0;wake=$false;output=$stdout;errors=$stderr;key=$key;started=[datetime]::UtcNow;title=$originalHeadline}
+        $script:batch=@{budget=$budget;pair=$pair;kickSubject=[bool]$pair;proc=$p;reader=$stream;seen=0;wake=$false;output=$stdout;errors=$stderr;key=$key;started=[datetime]::UtcNow;title=$originalHeadline}
     } catch {
         try{if(!$p.HasExited){$p.Kill()}}catch{}
         $p.Dispose()
@@ -155,6 +199,9 @@ function Stop-EhkoBatch {
     if ($script:batch) {
         if($script:batch.cloud){$script:batch.cloud.Cancel();$script:batch=$null;return}
         $p=$script:batch.proc
+        if($batch.pair){
+            $script:pairResult=if($batch.ready){'accepted'}elseif(!$p.HasExited){'interrupted'}elseif($p.ExitCode){'exit'+$p.ExitCode}else{'filtered'}
+        }
         $rest=[datetime]::UtcNow.AddSeconds(5)
         if($script:nextRun -lt $rest){$script:nextRun=$rest}
         try {if (!$p.HasExited) {$p.Kill();[void]$p.WaitForExit(2000)}} catch {}
@@ -262,7 +309,11 @@ function Save-EhkoLines([string]$raw){
                     $raw=$raw -replace '(?im)^[ >\t*]*theme[ *]*:[^\r\n]*',''
                 }
             }
+            if(($slot.StartsWith('delivery|kick.') -or $slot.Contains('|channel:kick.')) -and !$batch.accepted){
+                $kickExpiry[$slot]=[datetime]::UtcNow.AddSeconds(25)
+            }
             $lines=@(Get-EhkoLines $raw $batch.title)
+            if($batch.pair){$lines=@($lines | Where-Object {Test-EhkoGroundedLine $_ $batch.pair})}
             if($batch.key -match '\|sub:([a-z ]+)$'){
                 $cue=$Matches[1]
                 $tokens=@($cue.Split(' ')|Where-Object {$_.Length -ge 3})
@@ -281,9 +332,13 @@ function Save-EhkoLines([string]$raw){
                 foreach($item in $lines){
                     if($free -le 0 -or ($batch.budget -and $batch.accepted.Count -ge $batch.budget) -or (!$batch.cloud -and $batch.accepted.Count -ge 3)){break}
                     if($batch.accepted.ContainsKey($item) -or $item -in $cache[$slot]){continue}
-                    # A leading tab marks YouTube captions or a Kick Groq subject. Screened jokes cannot contain tabs.
+                    # A leading tab marks YouTube captions or a Kick prompt subject. Screened jokes cannot contain tabs.
                     if(("`t"+$item) -in $cache[$slot]){continue}
-                    if($slot.StartsWith('yt|')){
+                    if($batch.pair){
+                        $script:pairAccepted++
+                        # Two tabs distinguish verified adapter output from a Groq subject.
+                        $cache[$slot].Enqueue("`t`t"+$item)
+                    }elseif($slot.StartsWith('yt|')){
                         if($batch.key -match '\|sub:'){$cache[$slot].Enqueue("`t"+$item)}
                         else{$cache[$slot].Enqueue($item)}
                     }elseif($slot.StartsWith('delivery|kick.') -and $batch.kickSubject){
@@ -298,6 +353,11 @@ function Save-EhkoLines([string]$raw){
 }
 function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly) {
     $script:pendingSlot=''
+    $script:usedAdapter=$false
+    $script:kickSubject=''
+    foreach($expired in @($kickExpiry.Keys)){
+        if([datetime]::UtcNow -ge $kickExpiry[$expired]){$cache.Remove($expired);$kickExpiry.Remove($expired)}
+    }
     $script:source='library'
     $picked=''
     $script:ytCue=''
@@ -325,6 +385,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             if($recapCode -ge 0){$key="recap|$recapCode"}
             if($recapCode -ge 0 -and $specificity -eq 0){$key="recap|vague|"+[EhkoRecap]::MoodIndex($recapCode)+'|'+(($recapCode -shr 8) -band 3)}
             elseif($recapCode -ge 0 -and $Clues -match '^[a-z]{3,18}( [a-z]{3,18}){0,2}(,[a-z]{3,18}( [a-z]{3,18}){0,2}){0,3}$'){$key+="|$Clues"}
+            $usePair=$adapterReady -and $recapCode -ge 0 -and $specificity -gt 0 -and $DeliveryChannel -and $Clues -and $Caption
             $background=''
             $playing=($script:fullscreenGame -and $specificity -gt 0 -and $pool -in 'play','idle' -and $recapCode -lt 0)
             if($playing){
@@ -336,7 +397,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 $gameName=[EhkoRecap]::SafeGame($Game)
                 if($gameName){
                     $key+="|game:$gameName"
-                    if('GameContext' -as [type]){
+                    if(!$usePair -and ('GameContext' -as [type])){
                         $background=[GameContext]::Get($gameName)
                         if($null -eq $background){$script:waitingForGame=$true;return ''}
                     }
@@ -350,6 +411,8 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 $speech=$Caption
                 $key+="|cc:$speech"
             }
+            $pair=$null
+            if($usePair -and $speech){$pair=Get-EhkoRecapAdapterPrompt $recapCode $Clues.Split(',')[0] $speech}
             $modelKey=$key
             if($ytTerms){$modelKey+="|sub:"+$ytTerms.Split(',')[0]}
             if($DeliveryChannel -and $recapCode -ge 0){
@@ -358,7 +421,9 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 $stable=$recapCode -band 64543
                 if($specificity -eq 0){$stable='vague|'+[EhkoRecap]::MoodIndex($recapCode)}
                 elseif(!$anchor -and ($recapCode -band 31) -ge 14){$stable=$recapCode -band 130303}
-                $key="delivery|$DeliveryChannel|$specificity|$stable|$anchor|$Game|$Caption"
+                $key="delivery|$DeliveryChannel|$specificity|$stable|$anchor|$Game|$speech"
+                if($pair){$key+='|trained'}
+                if($kickStream -and $batch.pair -and $batch.slot -ne $key){Stop-EhkoBatch}
             }
             if(!$RefillOnly -and $cache[$key] -and $cache[$key].Count){
                 while ($cache[$key].Count){
@@ -371,6 +436,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                             continue
                         }
                         $script:pendingSlot=$key
+                        $script:usedAdapter=$entry.StartsWith("`t`t")
                         $script:kickSubject=if($entry.StartsWith("`t")){$anchor}else{''}
                         $script:generatedMood=$moodLabels[$key]
                         $script:source='local'
@@ -455,7 +521,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     if($summary){$summary+=$creatorHint}
                 }
                 if($playing){$summary=$description}
-                if(!(Start-GroqFree $summary $description $modelKey $key $budget)){
+                if($pair){
+                    Start-EhkoBatch $description $modelKey $budget $pair
+                    if($batch){$batch.slot=$key;$script:pairStarts++;$script:pairResult='started'}
+                }elseif(!(Start-GroqFree $summary $description $modelKey $key $budget)){
                     Start-EhkoBatch $description $modelKey $budget
                     if($batch){$batch.slot=$key}
                 }elseif($kickStream -and $anchor -and $summary.Contains("Main subject: $anchor.")){
