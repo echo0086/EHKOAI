@@ -11,8 +11,8 @@ using System.Threading;
 [assembly: AssemblyTitle("EHKOAI Setup")]
 [assembly: AssemblyDescription("Per-user setup for EHKOAI")]
 [assembly: AssemblyProduct("EHKOAI")]
-[assembly: AssemblyVersion("2.5.1.0")]
-[assembly: AssemblyFileVersion("2.5.1.0")]
+[assembly: AssemblyVersion("2.5.2.0")]
+[assembly: AssemblyFileVersion("2.5.2.0")]
 internal sealed class Entry {
     internal string Name, Hash;
     internal long Size;
@@ -333,7 +333,7 @@ internal sealed class InstallerForm:Form {
             startup.Text="An existing EHKOAI sign-in shortcut will be kept.";startup.Enabled=false;
         }
         status.SetBounds(29,435,540,68);
-        status.Text="EHKOAI uses the active app and supported page titles to pick phrases. Quit it from the tray before updating. Setup keeps your settings.";
+        status.Text="Quit EHKOAI before updating. While running, it automatically sends a random session ID over HTTPS to manicformania.com every 90 seconds for the public count.";
         progress.SetBounds(32,504,536,12);
         install.Text=Directory.Exists(Setup.Home)?"Update":"Install";install.SetBounds(346,547,106,39);
         install.BackColor=Color.FromArgb(73,58,174);install.ForeColor=Color.White;install.FlatStyle=FlatStyle.Flat;

@@ -1,8 +1,10 @@
-# EHKOAI 2.5.1
+# EHKOAI 2.5.2
 
-### Optional active installation count
+### Automatic active session count
 
-**Count this installation** is off by default. When enabled, the background worker sends a random ID to www.manicformania.com every 90 seconds while running, including while Discord activity is paused. The request body contains only that ID. The website counts distinct IDs seen in the past five minutes, storing a hash and the last check-in time. Expired entries are removed on the next counter request. The hosting provider receives normal connection metadata such as the IP address. Turn the option off to stop sending and delete the local ID.
+Starting in 2.5.2, the background worker sends a random session ID to www.manicformania.com over HTTPS every 90 seconds, even when Discord activity is paused. There is no in-app switch. Quit EHKOAI from the tray to stop check-ins. Each worker launch creates a fresh ID in memory. The app ignores the older 2.5.1 opt-in file.
+
+The check-in body contains only the random ID. HTTPS encrypts it in transit. The host receives normal connection metadata such as an IP address. The counter stores a hash and the last check-in time. Sessions stop counting after five minutes and expired entries are removed on the next counter request. Restarting can briefly count two sessions. The total includes check-ins from 2.5.1 users who enabled the feature.
 
 ### Rolling Discord statuses
 

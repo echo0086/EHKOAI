@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.5.1.0")]
+[assembly:AssemblyVersion("2.5.2.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -186,16 +186,7 @@ partial class PanelApp {
             if(!EhkoBridge.Running()&&(DateTime.Now-opened).TotalSeconds>9){try{LaunchWorker();problem="";}catch{problem="Could not start the rotator.";}Refresh();return;}
             settings.Paused=!settings.Paused;Save();
         };
-        var countInstall=Find<CheckBox>("CountInstall");
-        countInstall.IsChecked=ActiveInstall.Enabled;
-        countInstall.Click+=(a,b)=>{
-            try{ActiveInstall.Set(countInstall.IsChecked==true);problem="";saved=DateTime.Now;}
-            catch{countInstall.IsChecked=ActiveInstall.Enabled;problem="Could not save the counter preference.";}
-        };
-        reset.Click+=(a,b)=>{if(countInstall.IsChecked==true){
-            try{ActiveInstall.Set(false);countInstall.IsChecked=false;}
-            catch{problem="Could not turn off the active counter.";return;}
-        }settings=new EhkoSettings{Groq=settings.Groq,Paused=settings.Paused && problem==""};SyncControls();Save();specificity.SelectedIndex=1;};
+        reset.Click+=(a,b)=>{settings=new EhkoSettings{Groq=settings.Groq,Paused=settings.Paused && problem==""};SyncControls();Save();specificity.SelectedIndex=1;};
         window.SourceInitialized+=(a,b)=>{int dark=1;DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(window).Handle,20,ref dark,4);};
         var area=SystemParameters.WorkArea;
         window.MaxHeight=area.Height;
