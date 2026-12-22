@@ -86,6 +86,7 @@
 <Border Grid.Column="1" Background="#2B394E" Width="1"/>
 <Grid Grid.Column="2"><CheckBox Name="Startup" HorizontalAlignment="Right" AutomationProperties.Name="Start with Windows"/><StackPanel Margin="0,0,57,0"><TextBlock Style="{StaticResource Name}">Start with Windows</TextBlock><TextBlock Name="StartupHint" Style="{StaticResource Note}" Margin="0,3,0,0">Start in the background at sign-in.</TextBlock></StackPanel></Grid>
 </Grid></Border>
+<Grid Margin="2,12,2,0"><CheckBox Name="CountInstall" HorizontalAlignment="Right" AutomationProperties.Name="Count this installation"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Count this installation</TextBlock><TextBlock Style="{StaticResource Note}" TextWrapping="Wrap">Optional. Send a random ID to manicformania.com every 90 seconds while running. Drops out of the public count after 5 minutes without a check-in.</TextBlock></StackPanel></Grid>
 <Grid Margin="1,12,1,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock Name="Footer" Style="{StaticResource Note}" HorizontalAlignment="Left" Margin="0,0,12,0"/>
 <StackPanel Grid.Column="1" Orientation="Horizontal">

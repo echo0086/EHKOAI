@@ -1,4 +1,8 @@
-# EHKOAI 2.5.0
+# EHKOAI 2.5.1
+
+### Optional active installation count
+
+**Count this installation** is off by default. When enabled, the background worker sends a random ID to www.manicformania.com every 90 seconds while running, including while Discord activity is paused. The request body contains only that ID. The website counts distinct IDs seen in the past five minutes, storing a hash and the last check-in time. Expired entries are removed on the next counter request. The hosting provider receives normal connection metadata such as the IP address. Turn the option off to stop sending and delete the local ID.
 
 ### Rolling Discord statuses
 

@@ -80,6 +80,7 @@ function Test-MonitoredPage($page){
     return $page.IsCurrent
 }
 function Publish-EhkoState {
+    try{[ActiveInstall]::Tick()}catch{}
     try {
         $mode=if(!$options.AI){'Off'}elseif(!$aiReady){'Unavailable'}elseif($options.Paused -or $badSettings){'Paused'}elseif($gameBlocked){'Game pause'}elseif($batch.cloud){'Groq generating'}elseif($batch){'Generating'}elseif(!$options.Groq){'Local only'}elseif($groqState){$groqState}else{'Ready'}
         $state=if($badSettings){'Settings error'}elseif($options.Paused){'Paused'}else{$engineState}

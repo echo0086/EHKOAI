@@ -6,6 +6,49 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 
+// A separate opt-in file keeps the random counter ID out of activity settings.
+public static class ActiveInstall {
+    static string FilePath { get { return Path.Combine(Path.GetDirectoryName(EhkoSettings.FileName),"active-install.optin"); } }
+    static string ReadId(){
+        try {
+            if(!File.Exists(FilePath))return null;
+            string id=File.ReadAllText(FilePath);
+            Guid value;
+            if(Guid.TryParseExact(id,"N",out value) && id==value.ToString("N"))return id;
+        }catch{}
+        return null;
+    }
+    public static bool Enabled {get{return ReadId()!=null;}}
+    public static void Set(bool enabled){
+        if(!enabled){File.Delete(FilePath);return;}
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+        if(!Enabled)File.WriteAllText(FilePath,Guid.NewGuid().ToString("N"));
+    }
+    static DateTime next;
+    public static void Tick(){
+        if(DateTime.UtcNow<next)return;
+        next=DateTime.UtcNow.AddSeconds(5);
+        string id=ReadId();
+        if(id==null)return;
+        next=DateTime.UtcNow.AddSeconds(90);
+        ThreadPool.QueueUserWorkItem(delegate {
+            try{
+                if(id!=ReadId())return;
+                var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://www.manicformania.com/api/active");
+                req.AllowAutoRedirect=false;
+                req.Method="POST";
+                req.ContentType="application/octet-stream";
+                req.ContentLength=32;
+                req.Timeout=req.ReadWriteTimeout=6000;
+                byte[] bytes=Encoding.ASCII.GetBytes(id);
+                using(var stream=req.GetRequestStream())stream.Write(bytes,0,bytes.Length);
+                using(var response=req.GetResponse()){}
+            }catch(System.Net.WebException e){if(e.Response!=null)e.Response.Close();}
+            catch{} // The optional counter must never interrupt Discord activity.
+        });
+    }
+}
+
 // A separate, short-lived playback signal. Viewer badges never enter the Discord feed.
 public sealed class KickView : IDisposable {
     static readonly string Name=@"Local\EHKOAI_Kick_1_"+WindowsIdentity.GetCurrent().User.Value;
