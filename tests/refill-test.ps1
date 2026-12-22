@@ -18,9 +18,10 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI){}
 function Send-Frame($op,$body){
     $activity=($body|ConvertFrom-Json).args.activity
     if($activity.buttons.Count -ne 1 -or $activity.buttons[0].label -cne 'Download EHKOAI' -or $activity.buttons[0].url -cne 'https://www.manicformania.com/'){throw 'Discord download button'}
+    $script:sentActivity=$activity
     $script:frames++
 }
-function Receive-Frame {return @{nonce=$nonce;data=@{details=$phrase;status_display_type=$(if($reject){0}else{2})}}}
+function Receive-Frame {return @{nonce=$nonce;data=@{details=$sentActivity.details;state=$sentActivity.state;status_display_type=$(if($reject){0}else{$sentActivity.status_display_type})}}}
 $options=@{AI=$true;Titles=$true};$specificity=2;$second='proof'+$PID
 $b=[EhkoRecap]::new($second)
 try{
@@ -35,6 +36,8 @@ $b.Update(11+256+32,'Chess','final boss fight,magic',$true)
 $reject=$true
 . $loop
 if($frames -ne 1 -or !$cache[$slot].Count -or $recent.Count -or $last -ne 'old'){throw "reject $frames $source $phrase $slot"}
+if($retryAt -le [datetime]::UtcNow){throw 'missing retry delay'}
+$script:retryAt=[datetime]::MinValue
 $intervalSeconds=30;$nextRun=[datetime]::MinValue;$cooldowns.Clear();$reject=$false
 . $loop
 if($frames -ne 2 -or $cache[$slot].Count -or $recent.Count -ne 1 -or !$last.EndsWith($line) -or $aiCount -ne 1){throw "confirm $frames $source $phrase $slot"}

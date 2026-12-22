@@ -1,9 +1,18 @@
 const tabs=new Map();
-let cc=false,kickCC=false, enabled=false, native=null, retry=0, seq=0, monitor=null;
+let chatId="", enabled=false, native=null, retry=0, seq=0, monitor=null;
 function badge(text, title) {
   chrome.action.setBadgeText({text});
   chrome.action.setTitle({title:"EHKOAI · "+title});
   chrome.action.setBadgeBackgroundColor({color:text==="!"?"#A33243":"#27605D"});
+}
+function waiting(){
+  const reasons={navigation:"Changing videos",page:"Waiting for a video page",loading:"Waiting for the player",metadata:"Checking video title",paused:"Playback paused or ended",buffering:"Buffering or seeking",advert:"Ad playing",restricted:"Privacy filter",stalled:"Playback stopped advancing",unavailable:"Player unavailable"};
+  for(const tab of tabs.values()){
+    if(tab.kick||Date.now()-tab.seen>=13000)continue;
+    if(tab.data)return "Check selected display and desktop settings";
+    if(Object.hasOwn(reasons,tab.hold))return reasons[tab.hold];
+  }
+  return "Waiting for playback";
 }
 function publish() {
   if (!tabs.size) {
@@ -18,21 +27,22 @@ function publish() {
     });
     link.onMessage.addListener(msg=>{
       if(native!==link)return;
-      badge(!enabled?"OFF":msg.captions?"CC":msg.cue?"TXT":msg.active||msg.kick?"ON":"",!enabled?"Click to resume":msg.captions?"Caption topics available · Click to pause":msg.cue?"Kick captions detected · Waiting for a topic":msg.active||msg.kick?"Reporting playback · Click to pause":"Waiting for playback · Click to pause");
+      chatId=enabled&&typeof msg.chatId==="string"?msg.chatId:"";
+      badge(!enabled?"OFF":msg.active||msg.kick?"ON":"",!enabled?"Click to resume":msg.active||msg.kick?"Reporting playback · Click to pause":waiting()+" · Click to pause");
     });
   }
   if(!native)return;
   const list=enabled?[...tabs.values()].filter(x=>!x.kick && x.data && Date.now()-x.seen<13000)
     .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||Number(b.data.sound)-Number(a.data.sound)||
        Number(b.data.visible)-Number(a.data.visible)||b.order-a.order)
-    .slice(0,12).map(x=>({remaining:Number.isSafeInteger(x.data.remaining)?x.data.remaining:-1,id:/^[\w-]{11}$/.test(x.data.id)?x.data.id:"",title:x.data.title,channel:typeof x.data.channel==="string"?x.data.channel.slice(0,60):"",live:x.data.live,x:x.data.x,y:x.data.y,topics:cc?x.data.topics:[]})):[];
+    .slice(0,12).map(x=>({remaining:Number.isSafeInteger(x.data.remaining)?x.data.remaining:-1,id:/^[\w-]{11}$/.test(x.data.id)?x.data.id:"",title:x.data.title,channel:typeof x.data.channel==="string"?x.data.channel.slice(0,60):"",live:x.data.live,x:x.data.x,y:x.data.y,chat:Number.isInteger(x.data.chat)?x.data.chat:-1})):[];
   const kick=enabled?[...tabs.values()].filter(x=>x.kick&&x.data&&Date.now()-x.seen<13000)
     .sort((a,b)=>Number(b.data.focus)-Number(a.data.focus)||b.order-a.order).slice(0,10)
-    .map(({data:d})=>({title:d.channel,cue:kickCC&&d.cue===true,topics:kickCC&&Array.isArray(d.topics)?d.topics.filter(Number.isInteger).slice(0,3):[],x:d.x,y:d.y,focus:!!d.focus,level:d.level,progress:d.progress,streak:d.streak})):[];
+    .map(({data:d})=>({title:d.channel,x:d.x,y:d.y,focus:!!d.focus,level:d.level,progress:d.progress,streak:d.streak})):[];
   native.postMessage({playing:list,kick});
 }
 function request() {
-  for(const p of tabs.keys()){try{p.postMessage({enabled,cc,kickCC})}catch{}}
+  for(const p of tabs.keys()){try{p.postMessage({enabled,chatId})}catch{}}
   publish();
 }
 chrome.runtime.onConnect.addListener(port=>{
@@ -42,6 +52,7 @@ chrome.runtime.onConnect.addListener(port=>{
   const tab={kick,seen:0,data:null,order:0};tabs.set(port,tab);
   port.onMessage.addListener(data=>{
     if(!tabs.has(port))return;
+    tab.hold=data?.hold;
     if(!enabled || !data || (kick?!/^[a-z0-9_-]{1,25}$/.test(data.channel||""):typeof data.title!=="string" || data.title.length>200)) data=null;
     if(data && (!tab.data || data.channel!==tab.data.channel || data.title!==tab.data.title || data.focus&&!tab.data.focus)) tab.order=++seq;
     tab.seen=Date.now();tab.data=data;publish();
@@ -51,19 +62,12 @@ chrome.runtime.onConnect.addListener(port=>{
     if(!tabs.size){clearInterval(monitor);monitor=null}
   });
   if(!monitor)monitor=setInterval(request,5500);
-  port.postMessage({enabled,cc,kickCC});
+  port.postMessage({enabled,chatId});
 });
 chrome.action.onClicked.addListener(async()=>{
   enabled=!enabled;
+  if(!enabled)chatId="";
   if(!enabled)for(const tab of tabs.values())tab.data=null;
   await chrome.storage.local.set({enabled});request();
 });
-chrome.storage.local.get({enabled:true,captions:true,kickCaptions:true}).then(pref=>{enabled=pref.enabled;cc=pref.captions;kickCC=pref.kickCaptions===true;request()});
-chrome.storage.onChanged.addListener((changes,area)=>{
-  if(area==="local" && changes.kickCaptions){
-    kickCC=changes.kickCaptions.newValue===true;
-    for(const tab of tabs.values())if(tab.kick&&tab.data)tab.data.topics=[];
-    request();
-  }
-  if(area==="local" && changes.captions){cc=changes.captions.newValue===true;request()}
-});
+chrome.storage.local.get({enabled:true}).then(pref=>{enabled=pref.enabled;request()});

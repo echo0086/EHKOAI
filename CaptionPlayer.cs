@@ -23,16 +23,14 @@ partial class PanelApp {
         var root=new DockPanel();w.Content=root;
         var bar=new StackPanel{Margin=new Thickness(16,10,16,10)};
         DockPanel.SetDock(bar,Dock.Bottom);root.Children.Add(bar);
-        var enabled=new CheckBox{IsChecked=true,Content="Use live caption topics for this stream",Foreground=Ink("#F0F5FF"),FontSize=15};
         var note=new TextBlock{Text="Loading Twitch…",Foreground=Ink("#99E8D8"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,0,0)};
-        bar.Children.Add(enabled);bar.Children.Add(note);
+        bar.Children.Add(note);
         var browser=new WebView2();root.Children.Add(browser);
         var clock=Stopwatch.StartNew();
-        var topics=new CaptionTopics(()=>clock.ElapsedMilliseconds);
-        long lastCC=-60000,heartbeat=-10000;
+        long heartbeat=-10000;
         bool playing=false;
         var pulse=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-        Action clear=()=>{topics.Clear();lastCC=-60000;if(signal!=null)signal.Clear();};
+        Action clear=()=>{if(signal!=null)signal.Clear();};
         Action refresh=()=>{
             if(ccWindow!=w)return;
             if(w.WindowState==WindowState.Minimized){clear();return;}
@@ -43,17 +41,14 @@ partial class PanelApp {
             if(!canShare()||!settings.Titles||settings.Paused){
                 clear();note.Text="Status input off · enable recap sharing, public page titles and updates.";return;
             }
-            int topic=enabled.IsChecked==true?topics.Best():-1;
             if(signal==null){
                 try{signal=new CaptionSignal();}
-                catch{note.Text="Caption link unavailable · chat remains active.";return;}
+                catch{note.Text="Playback link unavailable · chat remains active.";return;}
             }
-            signal.Set(login,new WindowInteropHelper(w).Handle,topic);
-            note.Text=enabled.IsChecked!=true?"Captions off · chat and game only.":topic>=0?"Caption topic · "+CaptionSignal.Subjects[topic]:
-                clock.ElapsedMilliseconds-lastCC<45000?"Captions received · waiting for a topic.":"No recent captions · using chat and game.";
+            signal.Set(login,new WindowInteropHelper(w).Handle,-1);
+            note.Text="Chat and game only. For Live Caption, watch in Chrome.";
         };
         pulse.Tick+=(s,e)=>refresh();
-        enabled.Click+=(s,e)=>{clear();refresh();};
         w.Closed+=(s,e)=>{
             pulse.Stop();clear();if(signal!=null)signal.Dispose();signal=null;ccWindow=null;ccLogin="";
             browser.Dispose();
@@ -80,14 +75,12 @@ partial class PanelApp {
                 web.WebMessageReceived+=(a,b)=>{
                     if(ccWindow!=w||b.Source!=origin)return;
                     string msg;try{msg=b.TryGetWebMessageAsString();}catch{return;}
-                    if(msg=="ready")note.Text="Press Play. Captions depend on the broadcaster.";
+                    if(msg=="ready")note.Text="Press Play. For Live Caption, watch in Chrome.";
                     if(msg=="failed"){playing=false;clear();note.Text="Twitch could not load. Chat remains available.";}
                     if(msg=="stopped" && playing){playing=false;clear();note.Text="Playback stopped · using normal detection.";}
                     if(msg=="playing"||msg=="tick"){
                         heartbeat=clock.ElapsedMilliseconds;
                         if(!playing){playing=true;refresh();}
-                    }else if(msg.StartsWith("cc:")&&playing&&w.WindowState!=WindowState.Minimized&&enabled.IsChecked==true&&canShare()&&settings.Titles&&!settings.Paused){
-                        lastCC=clock.ElapsedMilliseconds;topics.Push(msg.Substring(3));
                     }
                 };
                 web.ProcessFailed+=(a,b)=>{if(ccWindow==w){playing=false;clear();note.Text="Player stopped. Close and reopen to try again.";}};

@@ -370,15 +370,18 @@ internal sealed class TwitchClient : IDisposable
             throw new SafeError("Twitch chat subscription was not enabled.");
     }
 
-    internal async Task<Dictionary<string,string>> GamesAsync(string[] names,CancellationToken ct){
-        var games=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    internal async Task<Dictionary<string,ChatSummary.Stats>> GamesAsync(string[] names,CancellationToken ct){
+        var games=new Dictionary<string,ChatSummary.Stats>(StringComparer.OrdinalIgnoreCase);
         if(names.Length==0)return games;
         string query=String.Join("&user_login=",Array.ConvertAll(names,Uri.EscapeDataString));
         var response=await HelixRequest(Helix+"streams?user_login="+query,null,ct).ConfigureAwait(false);
         var rows=Field(response,"data") as object[];
         if(rows!=null)foreach(var row in rows){
             string login=Text(row,"user_login").ToLowerInvariant();
-            if(Array.IndexOf(names,login)>=0)games[login]=Text(row,"game_name").Trim();
+            if(Array.IndexOf(names,login)>=0)games[login]=new ChatSummary.Stats{
+                game=Text(row,"game_name").Trim(),viewers=Number(row,"viewer_count",-1),
+                started=Text(row,"started_at"),topic=ChatSummary.Stats.Topic(Text(row,"title")),
+                sampled=(DateTime.UtcNow.Ticks-621355968000000000L)/TimeSpan.TicksPerSecond};
         }
         return games;
     }

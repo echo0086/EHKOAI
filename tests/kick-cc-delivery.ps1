@@ -8,6 +8,8 @@ $i=$src.IndexOf('            if($sharedPage -and ($badSettings')
 $j=$src.IndexOf('            Wait-ForControl $intervalSeconds',$i)
 if($i -lt 0 -or $j -lt $i){throw 'missing loop'}
 $loop=[scriptblock]::Create('do {'+$src.Substring($i,$j-$i)+'}while($false)')
+Add-Type -TypeDefinition 'public class ChromeCaption {public static bool current=true;public static bool Verify(string source,string topic){return current && source.StartsWith("kick.") && topic=="heat treatment";}}'
+function Sync-ChromeTopic {$script:chromeTopic='heat treatment';$script:chromeSource=$second}
 function Sync-EhkoSettings {return $false}
 function Test-StatusWindow {return $true}
 function Get-CurrentPool {$script:recapPage=@{Kick=$true;Channel=$second;Topic="heat treatment"};return 'stream'}
@@ -20,10 +22,11 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI){}
 function Send-Frame($op,$body){
     $activity=($body|ConvertFrom-Json).args.activity
     if($activity.buttons.Count -ne 1 -or $activity.buttons[0].label -cne 'Download EHKOAI' -or $activity.buttons[0].url -cne 'https://www.manicformania.com/'){throw 'Discord download button'}
+    $script:sentActivity=$activity
     $script:frames++
 }
-function Receive-Frame {return @{nonce=$nonce;data=@{details=$phrase;status_display_type=$(if($reject){0}else{2})}}}
-$options=@{AI=$true;Titles=$true;Display="primary"};$specificity=2;$second='kick.proof'+$PID
+function Receive-Frame {return @{nonce=$nonce;data=@{details=$sentActivity.details;state=$sentActivity.state;status_display_type=$(if($reject){0}else{$sentActivity.status_display_type})}}}
+$options=@{AI=$true;Titles=$true;ChromeCC=$true;Display="primary"};$specificity=2;$second='kick.proof'+$PID
 $b=[EhkoRecap]::new($second)
 try{
 $b.Update(11,'Chess','final boss fight,dodge',$true)
@@ -34,14 +37,18 @@ $line='Final boss fight made my health bar disappear.'
 Save-EhkoLines ("Joke 1: "+$line+[Environment]::NewLine)
 $slot=$batch.slot;$script:batch=$null
 $b.Update(11+256+32,'Chess','final boss fight,magic',$true)
-$view.Publish('primary',('proof'+$PID),$true,5,6,9,'other')
+$view.Publish('primary',('proof'+$PID),$true,5,6,9,'other');[ChromeCaption]::current=$false
 . $loop
 if($frames){throw 'stale caption sent'}
 $view.Publish('primary',('proof'+$PID),$true,5,6,9,'heat treatment')
-$reject=$true
+[ChromeCaption]::current=$true;$reject=$true
 . $loop
 if($frames -ne 1 -or !$cache[$slot].Count -or $recent.Count -or $last -ne 'old'){throw "reject $frames $source $phrase $slot"}
 if($script:kickInputs){throw 'rejected status marked confirmed'}
+if($retryAt -le [datetime]::UtcNow){throw 'missing retry delay'}
+. $loop
+if($frames -ne 1){throw 'resent during cooldown'}
+$script:retryAt=[datetime]::MinValue
 $intervalSeconds=30;$nextRun=[datetime]::MinValue;$cooldowns.Clear();$reject=$false
 . $loop
 if($frames -ne 2 -or $cache[$slot].Count -or $recent.Count -ne 1 -or !$last.EndsWith($line) -or $aiCount -ne 1){throw "confirm $frames $source $phrase $slot"}
@@ -51,5 +58,11 @@ foreach($args2 in @(@('different','Chess','final boss fight'),@($second,'Poker',
  if(Select-EhkoPhrase stream '' 11 -Clues $args2[2] -Game $args2[1] -DeliveryChannel $args2[0]){throw 'leak'}
 }
 if(!$shownSource.StartsWith('recapAICC:kick.') -or $last.Contains('kick.')){throw 'wrong source or display'}
-'Passed stable topic, reject, retry, confirm, channel/game/topic isolation'
+$lastSeen=[datetime]::UtcNow.AddSeconds(-30).Ticks
+$eventStamp=[datetime]::UtcNow.AddSeconds(-3).Ticks
+$b.Update(11,'Chess','dodge',$true,$eventStamp,2,'ranked',84)
+$eventChannel=$second
+. $loop
+if($frames -ne 3 -or $shownSource -ne 'kickEvent' -or $kickInputs -or !$lastEventSent -or $aiCount -ne 1){throw "Incorrect event delivery $frames $shownSource"}
+'Passed stable topic, reject, retry, confirm, channel/game/topic isolation and event delivery'
 }finally{$b.Dispose();$view.Dispose()}

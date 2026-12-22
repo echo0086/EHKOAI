@@ -82,12 +82,14 @@ internal sealed class RecapPreferences {
 partial class PanelApp {
     static Window recap;
     static bool cardIsKick;
-    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description="",bool isKick=false,string topics=""){
+    static void ShowCurrentStream(string login=null,string game="",int mood=0,string description="",bool isKick=false,string topics="",string pulse=""){
         cardIsKick=isKick;
         Label("StreamPlatform",isKick?"KICK RECAP":"TWITCH RECAP");
         var card=Find<Border>("StreamCard");
         bool visible=!String.IsNullOrEmpty(login);
         var signals=Find<TextBlock>("StreamTopics");
+        var meter=Find<TextBlock>("StreamPulse");
+        meter.Text=pulse;meter.Visibility=pulse==""?Visibility.Collapsed:Visibility.Visible;
         signals.Text=topics;
         signals.Visibility=topics==""?Visibility.Collapsed:Visibility.Visible;
         card.ToolTip=isKick?new TextBlock{Text=description,TextWrapping=TextWrapping.Wrap,MaxWidth=420}:null;
@@ -208,10 +210,10 @@ partial class PanelApp {
         verify.Click+=(s,e)=>{if(link!=null)browse(link);};
         var ccRow=new WrapPanel{Margin=new Thickness(0,8,0,6)};
         var channelsCC=new ComboBox{Width=175,Margin=new Thickness(0,0,10,8),ToolTip="Connected channel to watch"};
-        var launchCC=button("Open caption player");
+        var launchCC=button("Open Twitch player");
         ccRow.Children.Add(channelsCC);ccRow.Children.Add(launchCC);
         body.Children.Insert(body.Children.IndexOf(row),ccRow);
-        var ccHint=label("Optional · Watch here instead of opening a second stream. Uses caption topics with chat when sharing is enabled.",13,"#ACBED6");
+        var ccHint=label("This player uses chat and game only. Watch in Chrome for Live Caption.",13,"#ACBED6");
         body.Children.Remove(ccHint);body.Children.Insert(body.Children.IndexOf(row),ccHint);
         launchCC.IsEnabled=false;
         launchCC.Click+=(s,e)=>{
@@ -246,20 +248,24 @@ partial class PanelApp {
                 string clues;
                 string description=entry.Value.Describe(out theme,out mood,out detail,out extraDetail,out clues,EhkoRecap.Detail);
                 if(extraDetail>0)description+=" "+EhkoRecap.Detail(extraDetail);
+                entry.Value.Describe(out theme,out mood,out detail,out extraDetail,out clues,EhkoRecap.Detail,true);
                 if(!turns.ContainsKey(entry.Key))turns[entry.Key]=0;
                 int style=prefs.Choose(entry.Key,mood,turns[entry.Key],entry.Value.LearnedStyle());
                 int codeForStatus=EhkoRecap.DetailedCode(theme,mood,style,detail);
                 string game;
                 games.TryGetValue(entry.Key,out game);
+                var pulse=entry.Value.Measure(game,DateTime.UtcNow);
+                string cc=entry.Key==selected&&info!=null&&info.Length>21&&info[13]==entry.Key&&settings.ChromeCC&&share.IsChecked==true&&info[21]!=""?"Chrome · "+info[21]:"";
+                string metrics=pulse.Display(clues,cc,EhkoRecap.Mood(mood));
                 if(selected.Length>0 && String.Equals(selected,entry.Key,StringComparison.OrdinalIgnoreCase)){
-                    ShowCurrentStream(entry.Key,game,mood,description);
+                    ShowCurrentStream(entry.Key,game,mood,description,false,cc==""?"":"Live captions · "+cc,metrics);
                     matched=true;
                 }
-                rows.Add(entry.Key+(String.IsNullOrEmpty(game)?"":"   ·   "+game)+(mood==0?"":"   ·   "+EhkoRecap.Mood(mood))+"\n"+description);
+                rows.Add(entry.Key+(String.IsNullOrEmpty(game)?"":"   ·   "+game)+(mood==0?"":"   ·   "+EhkoRecap.Mood(mood))+"\n"+metrics+"\n"+description);
                 if(share.IsChecked==true||!String.IsNullOrEmpty(game)){
                     try{
                         if(!feeds.ContainsKey(entry.Key))feeds.Add(entry.Key,new EhkoRecap(entry.Key));
-                        feeds[entry.Key].Update(codeForStatus,game,clues,share.IsChecked==true);
+                        feeds[entry.Key].Update(codeForStatus,game,clues,share.IsChecked==true,pulse.Stamp,pulse.Kind,pulse.Topic,pulse.Score);
                     }catch{unshare();share.IsChecked=false;status.Text="Status sharing unavailable. Recaps are private.";break;}
                 }else if(feeds.ContainsKey(entry.Key)){feeds[entry.Key].Dispose();feeds.Remove(entry.Key);}
             }
@@ -322,7 +328,11 @@ partial class PanelApp {
                 var results=await active.GamesAsync(new List<string>(stats.Keys).ToArray(),session.Token);
                 if(current!=session)return;
                 games.Clear();
-                foreach(var pair in results)games[pair.Key]=EhkoRecap.SafeGame(pair.Value);
+                foreach(var pair in results){
+                    games[pair.Key]=EhkoRecap.SafeGame(pair.Value.game);
+                    ChatSummary streamChat;
+                    if(stats.TryGetValue(pair.Key,out streamChat))streamChat.Meta=pair.Value;
+                }
                 update();
             }catch{if(current==session){games.Clear();update();}}
             finally{if(current==session)checkingGames=false;}

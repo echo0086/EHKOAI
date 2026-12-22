@@ -23,7 +23,7 @@ internal sealed class ChatSummary
     readonly Queue<Sample> recent = new Queue<Sample>(Limit);
     sealed class Sample {
         internal long At;
-        internal int Count;
+        internal int Count,Reactions;
         internal int[] Topics=new int[Labels.Length],Moods=new int[MoodMasks.Length],Details=new int[Cues.Length];
         internal Dictionary<int,int> Terms=new Dictionary<int,int>();
     }
@@ -239,6 +239,82 @@ internal sealed class ChatSummary
     {
         while (recent.Count > 0 && now - recent.Peek().At >= Window) recent.Dequeue();
     }
+    // Only aggregate counters and catalog labels survive a sample.
+    internal sealed class Stats {
+        public int? viewers{get;set;}
+        public string started{get;set;}
+        public string topic{get;set;}
+        public long sampled{get;set;}
+        public string game{get;set;}
+        internal static string Topic(string title){
+            return Regex.Match(title??"",@"\b(ranked|tournament|speedrun|hardcore|crafting|challenge|survival|chess|racing|quest|raid|boss|finale|fishing|cooking|practice|multiplayer|solo|duo|squad|grind|news|debate|review|reaction|music|trailer|update)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Value.ToLowerInvariant();
+        }
+    }
+    internal sealed class Pulse {
+        internal int Score,Rate,Kind;
+        internal long Stamp;
+        internal string Topic="",History="",Audience="Viewers —",Uptime="Uptime —";
+        internal string Display(string hints,string caption,string mood){
+            bool named=!String.IsNullOrEmpty(hints), cc=!String.IsNullOrEmpty(caption);
+            string confidence=named&&cc?"High":named||cc?"Medium":"Low";
+            return Audience+"   ·   "+Uptime+"   ·   "+mood+"   ·   "+Rate+" msgs/min\n"+
+                "Hype "+Score+"/100   ·   AI confidence "+confidence+(Topic==""?"":"   ·   Title topic "+Topic)+"\n"+
+                "Recent   "+(History==""?"Listening for changes":History);
+        }
+    }
+    internal Stats Meta{get;set;}
+    string priorGame="",previousEvent="",lastEvent="";
+    int lastAudience=-1,kind;
+    long stamp;
+    bool elevated;
+    internal Pulse Measure(string game,DateTime utc){
+        var p=new Pulse();int count=0,baseline=0,reactions=0;
+        lock(gate){
+            long now=clock();
+            foreach(var s in recent){
+                long age=(now-s.At)/Stopwatch.Frequency;
+                if(age<60)p.Rate+=s.Count;
+                if(age<20){count+=s.Count;reactions+=s.Reactions;}
+                else if(age<100)baseline+=s.Count;
+            }
+        }
+        double ratio=count/Math.Max(4.0,baseline/4.0);
+        p.Score=(int)Math.Min(100,Math.Round(25*Math.Min(2.4,ratio)+40.0*reactions/Math.Max(5,count)));
+        bool hot=count>=6&&(ratio>=2.4||p.Score>=70);
+        int next=hot&&!elevated?(reactions*2>=count?2:1):0;
+        if(count<4||p.Score<45)elevated=false;
+        if(hot)elevated=true;
+        long epoch=(utc.Ticks-621355968000000000L)/TimeSpan.TicksPerSecond;
+        if(Meta!=null&&epoch>=Meta.sampled&&epoch-Meta.sampled<165){
+            p.Topic=Stats.Topic(Meta.topic);
+            int viewers=Meta.viewers??-1;
+            if(viewers>=0){
+                p.Audience=viewers.ToString("N0")+" viewers";
+                foreach(int threshold in new[]{100,500,1000,5000,10000,25000,50000,100000,250000,500000,1000000})
+                    if(lastAudience>=0&&lastAudience<threshold&&viewers>=threshold)next=3;
+                lastAudience=viewers;
+            }
+            DateTime start;
+            if(DateTime.TryParse(Meta.started,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AdjustToUniversal|System.Globalization.DateTimeStyles.AssumeUniversal,out start)&&start<=utc){
+                var duration=utc-start;
+                p.Uptime="Live "+(int)duration.TotalHours+"h "+duration.Minutes+"m";
+            }
+        }else lastAudience=-1;
+        if(!String.IsNullOrEmpty(game)){
+            if(priorGame!=""&&priorGame!=game)next=4;
+            priorGame=game;
+        }
+        if(next!=0){
+            kind=next;stamp=utc.Ticks;
+            previousEvent=lastEvent;
+            lastEvent=utc.ToLocalTime().ToString("HH:mm")+" "+new[]{"","Chat surge","Reaction wave","Viewer milestone","Category change"}[kind];
+        }
+        if(stamp>0&&utc.Ticks>=stamp&&utc.Ticks-stamp<TimeSpan.TicksPerSecond*45){
+            p.Stamp=stamp;p.Kind=kind;
+        }
+        p.History=lastEvent+(previousEvent==""?"":"  ·  "+previousEvent);
+        return p;
+    }
     internal void Add(string text)
     {
         if (String.IsNullOrWhiteSpace(text) || text.Length > 2048) return;
@@ -270,6 +346,7 @@ internal sealed class ChatSummary
                 latest=new Sample{At=now};recent.Enqueue(latest);
             }
             latest.Count++;
+            if(Cheer.IsMatch(normalized)||Laugh.IsMatch(normalized))latest.Reactions++;
             foreach(int id in concepts){int n;if(latest.Terms.TryGetValue(id,out n)||id<Radix||latest.Terms.Count<256)latest.Terms[id]=n+1;}
             for(int i=0;i<Cues.Length;i++)if((details&(1UL<<i))!=0)latest.Details[i]++;
             for(int i=1;i<MoodMasks.Length;i++)if((bits&MoodMasks[i])!=0)latest.Moods[i]++;

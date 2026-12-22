@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.4.5.0")]
+[assembly:AssemblyVersion("2.5.0.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -50,7 +50,7 @@ partial class PanelApp {
             Refresh();
         };
     }
-    static CheckBox ai,groq,games,titles;
+    static CheckBox ai,groq,games,titles,chromeCC,rolling;
     static Process groqSetup;
     static bool HasGroqKey(){return File.Exists(Path.Combine(Path.GetDirectoryName(EhkoSettings.FileName),"groq-free.dpapi"));}
     static void ChangeGroq(){
@@ -122,7 +122,7 @@ partial class PanelApp {
         editing=true;
         UpdateDisplays();
         frequency.SelectedIndex=Array.IndexOf(seconds,settings.Interval);
-        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;
+        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;chromeCC.IsChecked=settings.ChromeCC;rolling.IsChecked=settings.Rolling;
         editing=false;
         Hints();
     }
@@ -139,7 +139,7 @@ partial class PanelApp {
     static void Save(){
         if(editing||displays.SelectedIndex<0||frequency.SelectedIndex<0)return;
         settings.Display=names[displays.SelectedIndex];settings.Interval=seconds[frequency.SelectedIndex];
-        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;
+        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;settings.ChromeCC=chromeCC.IsChecked==true;settings.Rolling=rolling.IsChecked==true;
         try{settings.Save();saved=DateTime.Now;problem="";}
         catch{problem="Could not save. Check folder access.";try{settings=EhkoSettings.Load();SyncControls();}catch{}}
         Hints();Refresh();
@@ -160,7 +160,7 @@ partial class PanelApp {
             Canvas.SetLeft(bar,6+i*7.3);Canvas.SetTop(bar,47-heights[i]/2.0);canvas.Children.Add(bar);
         }
         displays=Find<ComboBox>("Display");frequency=Find<ComboBox>("Frequency");
-        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");
+        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");chromeCC=Find<CheckBox>("ChromeCC");rolling=Find<CheckBox>("Rolling");
         pause=Find<Button>("Pause");reset=Find<Button>("Reset");
         foreach(var sec in seconds)frequency.Items.Add(sec<60?sec+" seconds":sec==60?"1 minute":sec/60+" minutes");
         try{settings=EhkoSettings.Load();}catch{settings=new EhkoSettings{Paused=true};problem="Invalid settings. Restore defaults to repair.";}
@@ -181,7 +181,7 @@ partial class PanelApp {
         displays.SelectionChanged+=(a,b)=>Save();
         frequency.SelectionChanged+=(a,b)=>Save();
         groq.Click+=(a,b)=>ChangeGroq();
-        foreach(var cb in new[]{ai,games,titles})cb.Click+=(a,b)=>Save();
+        foreach(var cb in new[]{ai,games,titles,chromeCC,rolling})cb.Click+=(a,b)=>Save();
         pause.Click+=(a,b)=>{
             if(!EhkoBridge.Running()&&(DateTime.Now-opened).TotalSeconds>9){try{LaunchWorker();problem="";}catch{problem="Could not start the rotator.";}Refresh();return;}
             settings.Paused=!settings.Paused;Save();
@@ -210,6 +210,7 @@ partial class PanelApp {
     }
     static void Draw(string[] info){
         bool online=info!=null;
+        Label("ChromeHint",!settings.ChromeCC?"Only caption source for Kick, Twitch and YouTube.":!settings.Titles||!settings.AI?"Requires public page titles and AI generation.":specificity.SelectedIndex==0?"Choose Balanced or Spot on to use captions.":settings.Paused?"Paused":online&&info.Length>21&&info[21]!=""?"Chrome topic · "+info[21]:online&&info.Length>22&&info[22]!=""?"Last Chrome topic · "+info[22]:"Waiting for Chrome Live Caption.");
         string note="Settings save automatically.";
         if(!online){
             bool waiting=(DateTime.Now-opened).TotalSeconds<9 || EhkoBridge.Running();
@@ -233,7 +234,7 @@ partial class PanelApp {
                 Label("Origin","Focus an eligible app on the selected display.");
             }else{
                 Label("Phrase",info[9]);
-                Label("Origin",(info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="kick"?"Kick":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8]=="youtube"?"YouTube":info[8]=="local"?"AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recap:kick.")?"Kick recap":info[8].StartsWith("recapAI:")?"Twitch recap + AI":info[8].StartsWith("recap:")?"Twitch recap":"Phrase library")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime);
+                Label("Origin",(info[8]=="kickEvent"?"Kick live event":info[8]=="twitchEvent"?"Twitch live event":info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="kick"?"Kick":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8]=="youtube"?"YouTube":info[8]=="local"?"AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recap:kick.")?"Kick recap":info[8].StartsWith("recapAI:")?"Twitch recap + AI":info[8].StartsWith("recap:")?"Twitch recap":"Phrase library")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime+(info.Length>24&&info[23]!=""?"   ·   Sent part "+(int.Parse(info[23])+1)+"/"+info[24]:""));
             }
             if(state=="Panel in focus")note="Switch back to an app to continue updating.";
             if(state=="Waiting for display")note="Focus a window on the selected monitor to resume.";
@@ -253,7 +254,7 @@ partial class PanelApp {
             BootPanel();
             OpenRecap();
             Draw(new[]{"",DateTime.UtcNow.AddMinutes(-92).Ticks.ToString(),"Connected","Ready","184","112","6",DateTime.UtcNow.Ticks.ToString(),"local","One forge video away from pricing anvils.",settings.Code,"0","30"});
-            ShowCurrentStream("sample_forge","Makers & Crafting",11,"86 messages · rolling 10 min. Chat is comparing steel grades. Chat is checking forge heat. Top mentions: steel (18, now), hammer (11, 12s ago).");
+            ShowCurrentStream("sample_forge","Makers & Crafting",11,"86 messages · rolling 10 min. Chat is comparing steel grades. Chat is checking forge heat. Top mentions: steel (18, now), hammer (11, 12s ago).",false,"","12,482 viewers   ·   Live 3h 42m   ·   laughing   ·   84 msgs/min\nHype 82/100   ·   AI confidence Medium   ·   Title topic crafting\nRecent   10:32 Reaction wave  ·  10:24 Category change");
             var ui=(FrameworkElement)window.Content;
             Find<CheckBox>("Startup").IsChecked=true;Find<CheckBox>("CloseTray").IsChecked=true;
             Label("Footer","Settings save automatically.");

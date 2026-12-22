@@ -93,7 +93,10 @@ function Update-GroqFree {
         $budget=if($b.budget){$b.budget}else{20}
         if($b.slot -like 'yt|*' -and ('YouTubeInput' -as [type])){
             $activeVideo=[YouTubeInput]::Read()
-            if(!$activeVideo -or (Get-EhkoVideoKey $activeVideo) -ne $b.slot){return}
+            if(!$activeVideo){return}
+            $videoSlot=Get-EhkoVideoKey $activeVideo
+            if($matchedLive){$videoSlot+='|matched:'+$matchedLive.key}
+            if($videoSlot -cne $b.slot){return}
             $budget=[Math]::Min([int]$budget,[int](Get-EhkoVideoBudget $activeVideo $cache[$b.slot].Count $intervalSeconds $false))
             if(!$budget){return}
         }

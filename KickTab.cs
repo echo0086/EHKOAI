@@ -34,9 +34,11 @@ internal sealed class KickClient {
         public string name{get;set;}
         public string game{get;set;}
         public bool live{get;set;}
+        public ChatSummary.Stats stats{get;set;}
         public Item[] items{get;set;}
     }
     internal sealed class Item {
+        public long at{get;set;}
         public long seq{get;set;}
         public string body{get;set;}
     }
@@ -238,9 +240,11 @@ partial class PanelApp {
                     if(!list.Contains(c.name)||!c.live||(!String.IsNullOrEmpty(c.game)&&EhkoRecap.SafeGame(c.game)==""))continue;
                     active.Add(c.name);games[c.name]=EhkoRecap.SafeGame(c.game);
                     if(!chats.ContainsKey(c.name))chats[c.name]=new ChatSummary();
+                    if(c.stats!=null)chats[c.name].Meta=c.stats;
                     foreach(var item in c.items){
                         if(after.ContainsKey(c.name)&&after[c.name]>=item.seq)continue;
-                        after[c.name]=item.seq;chats[c.name].Add(item.body);
+                        after[c.name]=item.seq;
+                        if(item.at==0||item.at>=(DateTime.UtcNow.Ticks-621355968000000000L)/TimeSpan.TicksPerSecond-16)chats[c.name].Add(item.body);
                     }
                 }
                 foreach(var n in chats.Keys.Except(active).ToArray())chats.Remove(n);
@@ -256,6 +260,10 @@ partial class PanelApp {
         void Render(){
             var view=KickViewing();
             string selected=view==null?"":view[1];
+            var video=YouTubeInput.Read();
+            string simulcast=video!=null&&video.Length>=6&&video[1]=="1"&&video[5]!=""&&
+                settings.Titles&&!settings.Paused&&video[0]==settings.Display&&specificity.SelectedIndex>0
+                ?video[4].ToLowerInvariant():"";
             bool sharing=running&&share.IsChecked==true;
             var info=EhkoBridge.Read();
             var lines=new List<string>();
@@ -270,7 +278,7 @@ partial class PanelApp {
                     joke.Text=voteChannel+" · "+EhkoRecap.Style(style)+"\n"+info[9];ratings.Visibility=Visibility.Visible;
                 }
             }
-            foreach(var n in feeds.Keys.ToArray())if(!sharing||!live.Contains(n)||n!=selected){feeds[n].Dispose();feeds.Remove(n);}
+            foreach(var n in feeds.Keys.ToArray())if(!sharing||!live.Contains(n)||(n!=selected&&n!=simulcast)){feeds[n].Dispose();feeds.Remove(n);}
             if(!sharing){ratings.Visibility=Visibility.Collapsed;joke.Text="";}
             bool showing=false;
             foreach(var n in KickClient.Channels(prefs.Names)){
@@ -284,18 +292,21 @@ partial class PanelApp {
                 string game=games[n];
                 string topics=EhkoRecap.KickTopics(n,view,EhkoRecap.DetailedCode(theme,mood,0,detail),hints,
                     sharing,specificity.SelectedIndex,settings!=null&&settings.AI,info);
-                string line=n+(game==""?"":" · "+game)+"\n"+topics+"\n"+desc;
-                if(n!=selected){lines.Add(line);continue;}
-                lines.Insert(0,line);
-                if(sharing){
+                var pulse=chat.Measure(game,DateTime.UtcNow);
+                string caption=n==selected&&sharing&&settings.ChromeCC&&info!=null&&info.Length>21&&info[13]=="kick."+n?info[21]:"";
+                string metrics=pulse.Display(hints,caption,EhkoRecap.Mood(mood));
+                string line=n+(game==""?"":" · "+game)+"\n"+metrics+"\n"+topics+"\n"+desc;
+                if(sharing&&(n==selected||n==simulcast)){
                     try{
                         int style=prefs.Choose(n,mood,turns.ContainsKey(n)?turns[n]:0,chat.LearnedStyle());
                         if(!feeds.ContainsKey(n))feeds[n]=new EhkoRecap("kick."+n);
-                        feeds[n].Update(EhkoRecap.DetailedCode(theme,mood,style,detail),game,hints,true);
+                        feeds[n].Update(EhkoRecap.DetailedCode(theme,mood,style,detail),game,hints,true,pulse.Stamp,pulse.Kind,pulse.Topic,pulse.Score);
                     }catch{ClearFeeds();state.Text="Kick sharing unavailable. Recaps remain private.";}
                 }
+                if(n!=selected){lines.Add(line);continue;}
+                lines.Insert(0,line);
                 if(view[2]=="1"||info==null||info.Length<14||info[13]==""||info[13]=="kick."+n){
-                    ShowCurrentStream(n,game,mood,desc,true,topics);showing=true;
+                    ShowCurrentStream(n,game,mood,desc,true,topics,metrics);showing=true;
                 }
             }
             if(!showing&&ownsCard&&cardIsKick)ShowCurrentStream();

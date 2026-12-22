@@ -10,6 +10,7 @@ $script:cache=@{}
 # The public video ID is local-only. Encode case for PowerShell's case-insensitive keys.
 function Get-EhkoVideoKey($video){
     $identity=if($video.Count -ge 6 -and $video[5]){"id|"+$video[5]}else{"title|"+$video[2]+"|"+$video[4]}
+    if($options.ChromeCC -and $script:chromeTopic -and $specificity -gt 0 -and $video[5] -and $chromeSource -ceq ('yt:'+$video[5])){$identity+='|chrome:'+$script:chromeTopic}
     return "yt|$specificity|"+[BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($identity))
 }
 $script:phraseLimit=20
@@ -351,7 +352,10 @@ function Save-EhkoLines([string]$raw){
                 $batch.ready=$batch.accepted.Count
             }
 }
-function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly) {
+# Match words, not fragments such as "catch", "category" or "catering".
+$script:catWords='\b(?:cats?|kittens?|kitty|kitties|felines?|meow(?:s|ed|ing)?|purr(?:s|ed|ing)?|catnip|hairballs?|litter boxes|litter box|purrfect(?:ly)?)\b'
+$script:dogWords='\b(?:dogs?|doggos?|doggy|doggies|pups?|puppy|puppies|pooch(?:es)?|woof(?:s|ed|ing)?)\b'
+function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly,[switch]$PrepareOnly) {
     $script:pendingSlot=''
     $script:usedAdapter=$false
     $script:kickSubject=''
@@ -378,14 +382,14 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                         if($themes){$creatorHint=" Channel themes include $themes. Use for wordplay only when relevant to this video. Keep the current topic central."}
                     }
                 }
-                if($specificity -gt 0 -and $youtubePlaying.Count -gt 3 -and $youtubePlaying[3] -and $youtubePlaying[3] -notmatch $avoid){
-                    $ytTerms=$youtubePlaying[3]
+                if($options.ChromeCC -and $specificity -gt 0 -and $script:chromeTopic -and $youtubePlaying[5] -and $chromeSource -ceq ('yt:'+$youtubePlaying[5])){
+                    $ytTerms=$script:chromeTopic
                 }
             }
             if($recapCode -ge 0){$key="recap|$recapCode"}
             if($recapCode -ge 0 -and $specificity -eq 0){$key="recap|vague|"+[EhkoRecap]::MoodIndex($recapCode)+'|'+(($recapCode -shr 8) -band 3)}
             elseif($recapCode -ge 0 -and $Clues -match '^[a-z]{3,18}( [a-z]{3,18}){0,2}(,[a-z]{3,18}( [a-z]{3,18}){0,2}){0,3}$'){$key+="|$Clues"}
-            $usePair=$adapterReady -and $recapCode -ge 0 -and $specificity -gt 0 -and $DeliveryChannel -and $Clues -and $Caption
+            $usePair=!$matchedLive -and $adapterReady -and $recapCode -ge 0 -and $specificity -gt 0 -and $DeliveryChannel -and $Clues -and $Caption
             $background=''
             $playing=($script:fullscreenGame -and $specificity -gt 0 -and $pool -in 'play','idle' -and $recapCode -lt 0)
             if($playing){
@@ -406,13 +410,25 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             $speech=''
             $kickStream=$script:recapPage.Kick -and $recapPage.Channel -like 'kick.*'
             if($kickStream -and $recapCode -lt 0){$key+="|channel:"+$recapPage.Channel}
-            $kickSpeech=$kickStream -and $Caption -and $Caption -ceq $recapPage.Topic -and $Caption -cmatch '^[a-z ]{3,40}$' -and $Caption -notmatch $avoid
-            if($specificity -gt 0 -and $Caption -and $pool -like 'stream*' -and ($kickSpeech -or (!$kickStream -and $Caption -in [CaptionSignal]::Subjects))){
+            if($options.ChromeCC -and $specificity -gt 0 -and $Caption -and $pool -like 'stream*' -and
+               $Caption -ceq $script:chromeTopic -and $script:chromeSource -ceq $recapPage.Channel -and
+               $Caption -cmatch '^[a-z ]{3,40}$' -and $Caption -notmatch $avoid){
                 $speech=$Caption
                 $key+="|cc:$speech"
             }
             $pair=$null
             if($usePair -and $speech){$pair=Get-EhkoRecapAdapterPrompt $recapCode $Clues.Split(',')[0] $speech}
+            $liveContext=''
+            if($DeliveryChannel -and $specificity -gt 0 -and $recapCode -ge 0){
+                $signals=[EhkoRecap]::Pulse($DeliveryChannel)
+                if($signals){
+                    if($signals[2] -and $signals[2] -notmatch $avoid){$liveContext+=" Title theme: "+$signals[2]+"."}
+                    if($signals[1]){$liveContext+=" Recent event: "+$signals[1]+"."}
+                    if([int]$signals[3] -ge 70){$liveContext+=' Energetic chat.'}
+                    if($pair -and $liveContext){$pair.prompt+=$liveContext}
+                }
+            }
+            if($options.ChromeCC -and $script:chromeTopic -and $speech -and !$DeliveryChannel -and !$kickStream){$key+='|channel:'+$recapPage.Channel}
             $modelKey=$key
             if($ytTerms){$modelKey+="|sub:"+$ytTerms.Split(',')[0]}
             if($DeliveryChannel -and $recapCode -ge 0){
@@ -422,11 +438,27 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 if($specificity -eq 0){$stable='vague|'+[EhkoRecap]::MoodIndex($recapCode)}
                 elseif(!$anchor -and ($recapCode -band 31) -ge 14){$stable=$recapCode -band 130303}
                 $key="delivery|$DeliveryChannel|$specificity|$stable|$anchor|$Game|$speech"
+                if($liveContext){$key+='|context:'+$liveContext}
                 if($pair){$key+='|trained'}
                 if($kickStream -and $batch.pair -and $batch.slot -ne $key){Stop-EhkoBatch}
             }
+            if($matchedLive){$key+='|matched:'+$matchedLive.key}
+            $isVideo=$recapCode -lt 0 -and ($youtubePlaying -or $script:watchPage -or $pool -like 'video*')
+            $catRelevant=$dogRelevant=$false
+            if($isVideo -and $specificity -gt 0){
+                $videoTitle=if($youtubePlaying){$youtubePlaying[2]}else{$titleHint+' '+$script:spotExcerpt}
+                $catRelevant=$videoTitle -match $script:catWords -or $ytTerms -match $script:catWords
+                $dogRelevant=$videoTitle -match $script:dogWords -or $ytTerms -match $script:dogWords
+            }
+            if($PrepareOnly -and $cache[$key] -and $cache[$key].Count){return ''}
             if(!$RefillOnly -and $cache[$key] -and $cache[$key].Count){
                 while ($cache[$key].Count){
+                    # Recheck both local and cloud suggestions against current playback.
+                    if($isVideo -and ((!$catRelevant -and $cache[$key].Peek() -match $script:catWords) -or
+                                      (!$dogRelevant -and $cache[$key].Peek() -match $script:dogWords))){
+                        [void]$cache[$key].Dequeue()
+                        continue
+                    }
                     if($DeliveryChannel -and $recapCode -ge 0){
                         $entry=$cache[$key].Peek()
                         $joke=$entry.TrimStart()
@@ -463,7 +495,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     }
                 }
             }
-            $budget=$phraseLimit
+            $budget=if($PrepareOnly){1}else{$phraseLimit}
             if($key.StartsWith('yt|')){
                 $budget=Get-EhkoVideoBudget $youtubePlaying $cache[$key].Count $intervalSeconds ([bool]$RefillOnly)
                 if(!$budget){return ''}
@@ -516,15 +548,33 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     $description+=" Include "+$ytTerms.Split(',')[0]+" in each joke. Never quote speech."
                 }
                 $summary=Get-GroqSummary $pool $recapCode $Clues $Game $speech $ytTerms
+                if($liveContext){
+                    $description+=$liveContext
+                    if($summary){$summary+=$liveContext}
+                }
                 if($creatorHint){
                     $description+=$creatorHint
                     if($summary){$summary+=$creatorHint}
+                }
+                if($isVideo){
+                    $focus=if(!$matchedLive -and !$ytTerms -and !$spotTopic -and !$titleHint -and $pool -in 'video','stream'){
+                        ' The subject is unknown. Joke only about watching, pausing, replaying or autoplay. Never guess what appears in the video.'
+                    }else{
+                        ' Keep every joke about the current video. Do not invent unrelated pets or characters.'
+                    }
+                    $description+=$focus
+                    if($summary){$summary+=$focus}
+                }
+                if($matchedLive){
+                    $extra=' '+$matchedLive.context+' React to the shared live discussion. Avoid repeating the game name or listing platforms.'
+                    $description+=$extra
+                    if($summary){$summary+=$extra}
                 }
                 if($playing){$summary=$description}
                 if($pair){
                     Start-EhkoBatch $description $modelKey $budget $pair
                     if($batch){$batch.slot=$key;$script:pairStarts++;$script:pairResult='started'}
-                }elseif(!(Start-GroqFree $summary $description $modelKey $key $budget)){
+                }elseif($PrepareOnly -or !(Start-GroqFree $summary $description $modelKey $key $budget)){
                     Start-EhkoBatch $description $modelKey $budget
                     if($batch){$batch.slot=$key}
                 }elseif($kickStream -and $anchor -and $summary.Contains("Main subject: $anchor.")){
@@ -537,16 +587,3 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
     if($RefillOnly -or $NoLibrary -or $recapCode -ge 0){return ''}
     return Select-Phrase $pool $previous
 }
-function Wait-EhkoTick {
-    $until=[datetime]::UtcNow.AddSeconds($intervalSeconds)
-    while($batch -and [datetime]::UtcNow -lt $until){
-        Start-Sleep -Milliseconds 500
-        try{Update-EhkoBatch}catch{Write-Output ("Worker error at line " + $_.InvocationInfo.ScriptLineNumber);Stop-EhkoBatch}
-    }
-    $delay=($until-[datetime]::UtcNow).TotalMilliseconds
-    if($delay -gt 0){Start-Sleep -Milliseconds ([int]$delay)}
-}
-
-
-
-

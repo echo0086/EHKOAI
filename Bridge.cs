@@ -7,25 +7,6 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 
 // A separate, short-lived playback signal. Viewer badges never enter the Discord feed.
-// One tracker per consumer. A gap with active cues can bridge a short pause,
-// but a channel change, missing player or loss of cues clears it immediately.
-public sealed class KickCaptionWindow {
-    string channel="",topic="",next="";
-    long last,first;
-    public string Observe(string id,string value,bool cue,long now){
-        if(id!=channel||now<last||now-last>=10000||!cue){
-            channel=id;topic=next="";
-        }
-        if(String.IsNullOrEmpty(id))return "";
-        if(String.IsNullOrEmpty(value)){next="";return topic;}
-        if(topic==""||topic==value){topic=value;last=now;next="";}
-        else{
-            if(next!=value){next=value;first=now;}
-            if(now-first>=4000){topic=value;last=now;next="";}
-        }
-        return topic;
-    }
-}
 public sealed class KickView : IDisposable {
     static readonly string Name=@"Local\EHKOAI_Kick_1_"+WindowsIdentity.GetCurrent().User.Value;
     readonly MemoryMappedFile file=MemoryMappedFile.CreateNew(Name,1024);
@@ -89,9 +70,31 @@ public sealed class EhkoRecap : IDisposable {
     public void Update(int theme,string game,string hints){Update(theme,game,hints,theme>=0);}
     // A quiet channel can still be shared. Keep permission separate from topic availability.
     const int ShareStamp=504;
-    public void Update(int theme,string game,string hints,bool sharing){
+    public void Update(int theme,string game,string hints,bool sharing){Update(theme,game,hints,sharing,0,0,"",0);}
+    // Reserved tail of each per-channel feed. Only catalog words and aggregate event codes.
+    public static string[] Pulse(string channel){
+        if(!Valid(channel)||!Sharing(channel))return null;
+        try{
+            using(var map=MemoryMappedFile.OpenExisting(Prefix+channel.ToLowerInvariant(),MemoryMappedFileRights.Read))
+            using(var v=map.CreateViewAccessor(0,512,MemoryMappedFileAccess.Read)){
+                long stamp=v.ReadInt64(0),now=DateTime.UtcNow.Ticks;
+                long at=v.ReadInt64(456);
+                int kind=v.ReadInt32(464),score=v.ReadInt32(468),n=v.ReadInt32(472);
+                if(now<stamp||now-stamp>9*TimeSpan.TicksPerSecond||kind<0||kind>4||score<0||score>100||n<0||n>24)return null;
+                if(at>now||now-at>=45*TimeSpan.TicksPerSecond){kind=0;at=0;}
+                byte[] data=new byte[n];if(n>0)v.ReadArray<byte>(476,data,0,n);
+                string topic=Encoding.ASCII.GetString(data);
+                if(stamp!=v.ReadInt64(0)||v.ReadInt64(ShareStamp)!=stamp||!System.Text.RegularExpressions.Regex.IsMatch(topic,@"\A[a-z]{0,24}\z"))return null;
+                return new[]{at.ToString(),new[]{"","chat surge","reaction wave","viewer milestone","category change"}[kind],topic,score.ToString()};
+            }
+        }catch{return null;}
+    }
+    public void Update(int theme,string game,string hints,bool sharing,long at,int kind,string topic,int score){
         if(!sharing){view.Write(ShareStamp,0L);theme=-1;}
         view.Write(0,0L);
+        byte[] title=Encoding.ASCII.GetBytes(sharing&&topic!=null&&topic.Length<=24?topic:"");
+        view.Write(456,sharing?at:0L);view.Write(464,sharing?kind:0);view.Write(468,sharing?score:0);
+        view.Write(472,title.Length);if(title.Length>0)view.WriteArray<byte>(476,title,0,title.Length);
         byte[] clues=Encoding.ASCII.GetBytes(theme>=0 && ValidHints(hints)?hints:"");
         view.Write(320,clues.Length);
         if(clues.Length>0)view.WriteArray<byte>(324,clues,0,clues.Length);
@@ -162,17 +165,6 @@ public sealed class EhkoRecap : IDisposable {
             }
         }catch{}
         return "";
-    }
-    public static string WithGame(string channel,int mode,int theme,int variant,string game){
-        game=SafeGame(game);
-        if(mode==0||game.Length==0)return Format(channel,mode,theme,variant);
-        if(!Valid(channel)||mode<1||mode>2||theme<0||theme>=Lines.Length)return "";
-        string line=Lines[theme], prefix=mode==2?(channel.StartsWith("kick.")?channel.Substring(5):channel)+" | ":"";
-        string full=prefix+game+" | "+line;
-        if(full.Length<=128)return full;
-        line=line.Split('.')[0]+".";
-        int room=128-prefix.Length-3-line.Length;
-        return prefix+(game.Length<=room?game:game.Substring(0,room-1).TrimEnd()+"…")+" | "+line;
     }
     // Low five bits are topic, bits 5-7 and 16 hold mood, 8-9 style and 10-15 detail.
     public static int Code(int theme,int mood,int style){
@@ -294,8 +286,9 @@ public sealed class EhkoRecap : IDisposable {
     // Only screened topics and the reaction code cross the local status bridge.
     public static string KickTopics(string channel,string[] view,int code,string hints,bool sharing,int mode,bool ai,string[] info){
         bool selected=view!=null&&view.Length>1&&view[1]==channel;
-        string caption=!selected?"Not playing on selected display":view.Length>6&&!String.IsNullOrWhiteSpace(view[6])?view[6]:
-            view.Length>7&&view[7]=="1"?"Waiting for a topic":"No recent captions";
+        string caption=selected?"No Chrome caption topic":"Not playing on selected display";
+        if(selected&&sharing&&ai&&mode>0&&info!=null&&info.Length>21&&info[13]=="kick."+channel&&info[21]!="")
+            caption="Chrome · "+info[21];
         string chat=Reaction(code);
         if(chat=="")chat="No recurring topic yet";
         else if(!String.IsNullOrEmpty(hints))chat=hints.Split(',')[0]+" · "+chat;
@@ -315,7 +308,7 @@ public sealed class EhkoRecap : IDisposable {
         return live+"\n"+label+" · Captions: "+(fields[1]==""?"none":fields[1])+"  /  Chat: "+reaction;
     }
     public static string Reaction(int code){return ValidCode(code)?Lead(code):"";}
-    static string Lead(int code){int d=(code>>10)&63;return d>0?Detail(d):Leads[code&31];}
+    public static string Lead(int code){int d=(code>>10)&63;return d>0?Detail(d):Leads[code&31];}
     static readonly string[] MoodNames={"neutral","hyped","laughing","tense","cozy","frustrated","supportive","mixed","surprised","confused","nostalgic","debating","impressed","impatient"};
     static readonly string[] StyleNames={"dry","playful","dramatic"};
     public static string Mood(int mood){return MoodNames[mood>=0&&mood<MoodNames.Length?mood:0];}
@@ -425,32 +418,25 @@ public sealed class EhkoRecap : IDisposable {
         "Stream requests are rolling in.",
         "Chat is holding its breath.","Chat is settling in.","Chat is tilted.","Chat is surprised.","Chat is confused.","Chat is nostalgic.","Chat is debating.","Chat is impressed.","Chat is impatient.","Chat found a topic."
     };
-    public static string Format(string channel,int mode,int theme,int variant){
-        if(!Valid(channel)||mode<0||mode>2||theme<0||theme>=Lines.Length)return "";
-        if(mode==0)return (variant&1)==0?"Watching chat react in real time.":"The live reactions are half the show.";
-        string line=Lines[theme];
-        if(mode==1)return line;
-        if(channel.StartsWith("kick."))return channel.Substring(5)+" on Kick | "+line;
-        return ((variant&1)==0?"Watching "+channel+" | ":channel+" on Twitch | ")+line;
-    }
+
 }
 
 public sealed class EhkoSettings {
     public string Display="primary";
-    public bool AI=true, Groq=true, Paused=false, GamePause=false, Titles=true;
+    public bool AI=true, Groq=true, Paused=false, GamePause=false, Titles=true, ChromeCC=false, Rolling=true;
     public int Interval=30;
     public static string FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EHKOAI","settings.ini");
     public static bool IsDisplay(string d) {
         return d=="primary" || d=="all" || System.Text.RegularExpressions.Regex.IsMatch(d,@"^\\\\\.\\DISPLAY[0-9]+$");
     }
-    public string Code { get { return String.Join("|",Display,AI,Paused,GamePause,Titles,Interval)+(Groq?"":"|False"); } }
+    public string Code { get { return String.Join("|",Display,AI,Paused,GamePause,Titles,Interval)+(!Rolling?"|"+Groq+"|"+ChromeCC+"|False":ChromeCC?"|"+Groq+"|True":Groq?"":"|False"); } }
     public static EhkoSettings Load(){
         if(!File.Exists(FileName)) return new EhkoSettings();
         string[] a=File.ReadAllText(FileName).Trim().Split('|');
-        if((a.Length!=6 && a.Length!=7) || !IsDisplay(a[0])) throw new InvalidDataException();
+        if((a.Length!=6 && a.Length!=7 && a.Length!=8 && a.Length!=9) || !IsDisplay(a[0])) throw new InvalidDataException();
         int n=int.Parse(a[5]);
         if(n!=15&&n!=30&&n!=60&&n!=120&&n!=300) throw new InvalidDataException();
-        return new EhkoSettings{Display=a[0],AI=bool.Parse(a[1]),Paused=bool.Parse(a[2]),GamePause=bool.Parse(a[3]),Titles=bool.Parse(a[4]),Interval=n,Groq=a.Length==6||bool.Parse(a[6])};
+        return new EhkoSettings{Display=a[0],AI=bool.Parse(a[1]),Paused=bool.Parse(a[2]),GamePause=bool.Parse(a[3]),Titles=bool.Parse(a[4]),Interval=n,Groq=a.Length==6||bool.Parse(a[6]),ChromeCC=a.Length>=8&&bool.Parse(a[7]),Rolling=a.Length<9||bool.Parse(a[8])};
     }
     public void Save(){
         Directory.CreateDirectory(Path.GetDirectoryName(FileName));
@@ -616,9 +602,13 @@ public sealed class YouTubeInput : IDisposable {
             System.Text.RegularExpressions.Regex.IsMatch(name,@"(?i)https?|www\.|\.[a-z]{2,}\b|\d{7}|porn|nsfw|xxx|18\s*\+|adult only|erotic|nudity|onlyfans|sexual|casino|gambling"))return "";
         return name.Trim();
     }
-    public void Publish(string title,bool live,string display,string topics="",string channel="",string id="",int remaining=-1){
+    public static bool SharedLive(string channel){
+        string login=SafeChannel(channel).ToLowerInvariant();
+        return EhkoRecap.Sharing(login)&&EhkoRecap.Sharing("kick."+login);
+    }
+    public void Publish(string title,bool live,string display,string topics="",string channel="",string id="",int remaining=-1,string chat=""){
         if(!System.Text.RegularExpressions.Regex.IsMatch(id??"", @"\A[A-Za-z0-9_-]{11}\z"))id="";
-        byte[] bytes=Encoding.UTF8.GetBytes(display+"\n"+(live?"1":"0")+"\n"+title+"\n"+topics+"\n"+SafeChannel(channel)+"\n"+id+"\n"+remaining);
+        byte[] bytes=Encoding.UTF8.GetBytes(display+"\n"+(live?"1":"0")+"\n"+title+"\n\n"+SafeChannel(channel)+"\n"+id+"\n"+remaining+"\n"+chat);
         view.Write(0,0L);
         if(bytes.Length>1500)return;
         view.Write(8,bytes.Length);view.WriteArray<byte>(12,bytes,0,bytes.Length);
@@ -634,16 +624,17 @@ public sealed class YouTubeInput : IDisposable {
                 if(age<0||age>TimeSpan.TicksPerSecond*14||length<3||length>1500)return null;
                 byte[] b=new byte[length];v.ReadArray<byte>(12,b,0,length);
                 var fields=Encoding.UTF8.GetString(b).Split('\n');
-                if(stamp!=v.ReadInt64(0)||fields.Length<3||fields.Length>7||fields[2].Length>200)return null;
+                if(stamp!=v.ReadInt64(0)||fields.Length<3||fields.Length>8||fields[2].Length>200)return null;
                 if(fields.Length==3)return new[]{fields[0],fields[1],fields[2],""};
-                if(fields.Length==7){
+                if(fields.Length>=7){
                     int left;
                     if(!Int32.TryParse(fields[6],out left)||left<0)fields[6]="-1";
                     else fields[6]=Math.Max(0,left-(int)(age/TimeSpan.TicksPerSecond)).ToString();
                 }
                 if(fields.Length>=6&&!System.Text.RegularExpressions.Regex.IsMatch(fields[5],@"\A(?:[A-Za-z0-9_-]{11})?\z"))return null;
                 if(fields.Length>=5)fields[4]=SafeChannel(fields[4]);
-                if(fields[3].Length>100 || !System.Text.RegularExpressions.Regex.IsMatch(fields[3],@"\A[a-z ,]*\z"))fields[3]="";
+                fields[3]=""; // Ignore captions from older browser hosts.
+                if(fields.Length==8&&!System.Text.RegularExpressions.Regex.IsMatch(fields[7],@"\A[a-z ]{3,40}\z"))fields[7]="";
                 return fields;
             }
         }catch{}

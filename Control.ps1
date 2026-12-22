@@ -1,5 +1,11 @@
 ﻿# Shared settings and volatile session statistics. No activity history is saved.
-if (!('EhkoBridge' -as [type])) { Add-Type -Path "$PSScriptRoot\Bridge.cs" }
+if (!('EhkoBridge' -as [type])) {
+    try {
+        $wpf="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\WPF"
+        Add-Type -Path "$PSScriptRoot\Bridge.cs","$PSScriptRoot\CaptionTopics.cs","$PSScriptRoot\ChromeCaption.cs" -ReferencedAssemblies System.dll,System.Core.dll,"$wpf\UIAutomationClient.dll","$wpf\UIAutomationTypes.dll","$wpf\WindowsBase.dll" -ErrorAction Stop
+    }catch{Add-Type -Path "$PSScriptRoot\Bridge.cs"}
+    if('ChromeCaption' -as [type]){try{[ChromeCaption]::LoadCatalog("$PSScriptRoot\YouTube\topics.js")}catch{}}
+}
 if (![EhkoBridge]::Claim()) { exit 0 }
 try { [EhkoBridge]::Start() } catch {}
 $script:options=[EhkoSettings]::new()
@@ -22,22 +28,24 @@ function Sync-EhkoSettings {
         if ($aiModuleLoaded) { Stop-EhkoBatch }
         exit 0
     }
-    if ((Get-Command Sync-EhkoSpecificity -CommandType Function -ErrorAction SilentlyContinue) -and (Sync-EhkoSpecificity)) { return $true }
+    if ((Get-Command Sync-EhkoSpecificity -CommandType Function -ErrorAction SilentlyContinue) -and (Sync-EhkoSpecificity)) { $script:roll=$null;return $true }
     $path=[EhkoSettings]::FileName
     $stamp=[IO.File]::GetLastWriteTimeUtc($path).Ticks
     if ($configStamp -eq $stamp -and !$badSettings){return $false}
     try {
         $new=[EhkoSettings]::Load()
         $changed=$new.Code -ne $options.Code -or $badSettings
+        if($changed){$script:roll=$null}
         if ($changed -and $aiModuleLoaded) {
             Stop-EhkoBatch
             if($new.Groq -ne $options.Groq){$script:groqState=''}
-            if ($new.Groq -ne $options.Groq -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
+            if ($new.Groq -ne $options.Groq -or $new.ChromeCC -ne $options.ChromeCC -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
                 $cache.Clear()
                 $cooldowns.Clear()
                 $script:nextRun=[DateTime]::MinValue
             }
         }
+        if($changed -and ('ChromeCaption' -as [type])){[ChromeCaption]::Clear();$script:chromeTopic=''}
         $script:options=$new
         $script:configStamp=$stamp
         $script:badSettings=$false
@@ -75,6 +83,10 @@ function Publish-EhkoState {
     try {
         $mode=if(!$options.AI){'Off'}elseif(!$aiReady){'Unavailable'}elseif($options.Paused -or $badSettings){'Paused'}elseif($gameBlocked){'Game pause'}elseif($batch.cloud){'Groq generating'}elseif($batch){'Generating'}elseif(!$options.Groq){'Local only'}elseif($groqState){$groqState}else{'Ready'}
         $state=if($badSettings){'Settings error'}elseif($options.Paused){'Paused'}else{$engineState}
+        if($mode -eq 'Local quota'){$mode='Local (Groq limit)'}
+        if($state -like 'Waiting for AI *' -and $script:grace -and $script:waitLimit){
+            $state='Waiting for AI '+[int][Math]::Max(0.0,[Math]::Ceiling($script:waitLimit-$script:grace.Elapsed.TotalSeconds))+'s'
+        }
         $queued=0
         if($aiReady){foreach($q in $cache.Values){$queued+=$q.Count}}
         # Local dashboard selection is independent of the last Discord confirmation.
@@ -84,23 +96,75 @@ function Publish-EhkoState {
         }
         $viewed='0'
         if($currentStream -and $recapPage.Viewed -eq '1'){$viewed='1'}
-        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs,$script:confirmedModel,$script:adapterReady,$script:pairStarts,$script:pairAccepted,$script:pairResult)
+        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs,$script:confirmedModel,$script:adapterReady,$script:pairStarts,$script:pairAccepted,$script:pairResult,$script:chromeTopic,$script:confirmedChrome,$script:roll.index,$script:roll.pages.Count)
         [EhkoBridge]::Publish(($fields -join [char]10))
     }catch{}
+}
+function Start-StreamPreparation {
+    # Fill one current slot during the existing wait. Only the main loop can send.
+    if(!$aiModuleLoaded -or !$aiReady -or !$options.AI -or !$options.Titles -or $options.Paused -or $badSettings -or $batch -or !$recapPage){return}
+    if($options.Groq -and $groqWait -le [datetime]::UtcNow.Ticks){return}
+    if($options.GamePause -and ([EhkoCpu]::GameRunning() -or [EhkoCpu]::BusyWindow())){return}
+    $channel=$recapPage.Channel
+    if(![EhkoRecap]::Sharing($channel)){return}
+    $active=Get-CurrentPool
+    if($active -notlike 'stream*' -or $recapPage.Channel -cne $channel -or !(Test-StatusWindow) -or ![EhkoRecap]::Sharing($channel)){return}
+    $active=Resolve-EhkoPool $active
+    Sync-MatchedLive
+    $code=[EhkoRecap]::Read($channel)
+    $subject=$cc=''
+    if($specificity -gt 0){
+        $script:spotTopic=$twitchGame
+        if($code -ge 0){
+            $first=[EhkoRecap]::Hints($channel,$code).Split(',')[0]
+            if($first -and $first -notmatch $avoid){$subject=$first}
+        }
+        if($options.ChromeCC){
+            Sync-ChromeTopic
+            $cc=$chromeTopic
+        }
+    }
+    if($code -ge 0){
+        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly stream $last $code -Clues $subject -Game $twitchGame -Caption $cc -DeliveryChannel $channel
+    }else{
+        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly $active $last -NoLibrary -Game $twitchGame -Caption $cc
+    }
 }
 function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivity) {
     $until=[DateTime]::UtcNow.AddSeconds($seconds)
     $heartbeat=[datetime]::MinValue
     $nextCheck=[datetime]::UtcNow.AddSeconds(10)
+    $eventCheck=[datetime]::UtcNow
+    $prepared=$false
+    # A generation wait can span multiple pages. Keep the original activity clock.
+    $rotate=$WatchActivity -or $WakeOnAI
     while($true){
         if(Sync-EhkoSettings){return}
         if($sharedPage -and ![EhkoRecap]::Sharing($sharedPage.Channel)){return}
+        if($shownMatch -and [datetime]::UtcNow -ge $heartbeat -and !(Test-MatchedLive)){return}
+        if($WatchActivity -and $sharedPage -and $specificity -gt 0 -and [datetime]::UtcNow -ge $eventCheck){
+            $eventCheck=[datetime]::UtcNow.AddSeconds(3)
+            $pulse=[EhkoRecap]::Pulse($sharedPage.Channel)
+            if(Test-StreamEvent $pulse $lastSeen $script:lastEventSent ([datetime]::UtcNow.Ticks)){
+                $script:eventChannel=$sharedPage.Channel
+                $script:eventStamp=$pulse[0]
+                return
+            }
+        }
         # Keep the inactivity clock independent of long rotation intervals.
         if($WatchActivity -and $shown -and [datetime]::UtcNow -ge $nextCheck -and [datetime]::UtcNow -lt $until){
             $script:titleHint=$script:originalHeadline=''
             $current=Get-CurrentPool
             Update-ActivityTimeout (Test-EligibleActivity $current)
             $nextCheck=[datetime]::UtcNow.AddSeconds(10)
+        }
+        if($rotate -and $roll -and [datetime]::UtcNow -lt $until -and [datetime]::UtcNow -ge $roll.next){
+            Step-StatusPages
+            $heartbeat=[datetime]::MinValue
+        }
+        if($WatchActivity -and !$prepared -and $shown -and $recapPage -and !$batch -and ($until-[datetime]::UtcNow).TotalSeconds -le 18){
+            $prepared=$true
+            try{Start-StreamPreparation}catch{Write-Verbose 'Stream preparation unavailable'}
         }
         if($batch -and $aiModuleLoaded){
             try {
@@ -115,13 +179,16 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivi
             }
         }
         if([DateTime]::UtcNow -ge $heartbeat){
-            if($recapPage.Kick){$null=Get-KickCaption ([KickView]::Read($options.Display))}
+            if($options.ChromeCC){Sync-ChromeTopic}
             Publish-EhkoState
             $heartbeat=[DateTime]::UtcNow.AddSeconds(2)
         }
         $delay=($until-[DateTime]::UtcNow).TotalMilliseconds
         if($delay -lt 1){return}
         $cap=if($batch){500}else{1000}
+        if($rotate -and $roll){
+            $cap=[Math]::Min([double]$cap,[Math]::Max(1.0,($roll.next-[datetime]::UtcNow).TotalMilliseconds))
+        }
         Start-Sleep -Milliseconds ([int][Math]::Min([double]$cap,$delay))
     }
 }

@@ -92,9 +92,22 @@ function Resolve-EhkoPool([string]$pool){
     }
     return $pool
 }
-function Get-AiGraceRemaining([bool]$enabled,[bool]$hasLine,[double]$elapsed){
+function Test-StreamEvent($pulse,[long]$last,[long]$prior,[long]$now){
+    if(!$pulse -or !$pulse[1] -or !$last){return $false}
+    $at=[long]$pulse[0]
+    return ($at -gt $last -and $now -ge $at -and $now-$at -lt 450000000 -and $now-$last -ge 200000000 -and $now-$prior -ge 900000000)
+}
+function Get-StreamEventLine($eventName){
+    switch($eventName){
+        'chat surge' {'Chat just found the fast-forward button.'}
+        'reaction wave' {'Chat is speaking fluent reactions.'}
+        'viewer milestone' {'Another viewer milestone. Time for more chairs.'}
+        'category change' {'New category, same front-row seat.'}
+    }
+}
+function Get-AiGraceRemaining([bool]$enabled,[bool]$hasLine,[double]$elapsed,[double]$limit=60.0){
     if(!$enabled -or $hasLine){return 0.0}
-    return [Math]::Max(0.0,60.0-$elapsed)
+    return [Math]::Max(0.0,$limit-$elapsed)
 }
 function Format-EhkoPhrase([string]$line){
     if($script:specificity -eq 2 -and $script:youtubePlaying -and $script:youtubePlaying.Count -ge 5){
@@ -4396,7 +4409,7 @@ Currently in the beginner division of save points
 Building up the nerve to land that combo
 Here's where controller drift gets interesting
 My inner critic has notes about stealth missions
-Nearly ready to explain how to find the last collectible to my cat
+The last collectible is clearly avoiding me
 The first rule of side quests is apparently complicated
 Filing loot tables under things I suddenly care about
 Collecting increasingly specific advice on how to dodge the obvious trap
@@ -4516,7 +4529,7 @@ Investigating oak furniture with absolutely no credentials
 My inner optimist thinks I can cut a straight line
 Giving dovetails the attention my laundry deserves
 Unexpectedly invested in the finer points of crooked lumber
-Nearly ready to explain how to measure twice to my cat
+My tape measure wants a second opinion
 '@ -split '\r?\n'
 $phrases['video-metalworking'] = @'
 Watching metal lose an argument with a lathe
@@ -4534,7 +4547,7 @@ There's a surprising amount of drama in plasma cutters
 Step two is to read a micrometer. Still looking for step one.
 I blinked and now I have opinions on machining tolerances
 Suddenly fascinated by the economics of sheet metal
-Nearly ready to explain how to weld a straight bead to my cat
+That weld is straight if I tilt my head
 I thought I understood brass chips. Cute.
 My attention span made an exception for metal shavings
 I'd like to polish brass before the next ice age
@@ -4648,7 +4661,7 @@ My new personality is mostly print times
 Aiming to print a useful object with minimal plot twists
 Currently outnumbered by opinions on failed prints
 Taking filament spools far too seriously for a hobby
-Nearly ready to explain how to untangle filament to my cat
+The filament has learned to tie knots
 Taking a scenic detour through printer mods
 Finding out where nozzle clogs fits in the grand scheme of things
 My current side quest is to remove supports
@@ -4795,7 +4808,7 @@ Suddenly fascinated by the economics of leather dye
 This might be the day I finally thread two needles
 Attending a very informal seminar on tool rolls
 My new personality is mostly brass buckles
-Nearly ready to explain how to cut a clean pattern to my cat
+The pattern looked simpler before the scissors
 Taking notes on leather scraps like there's prize money
 Somehow this counts as research into edge finishing
 I was told it would be easy to burnish an edge
@@ -5092,7 +5105,7 @@ There's a surprising amount of drama in oscilloscopes
 Aiming to make an LED blink with minimal plot twists
 The saga of circuit boards continues
 Updating my wildly inaccurate mental model of wiring diagrams
-Nearly ready to explain how to find a loose connection to my cat
+One loose wire has taken the day hostage
 My new personality is mostly voltage drops
 Collecting fun facts about solder joints like rare coins
 Getting dangerously close to knowing how to follow a circuit
@@ -5389,7 +5402,7 @@ Learning the local dialect of chatbots
 I may have exaggerated my ability to teach a machine to learn
 Somewhere between curious and obsessed with neural networks
 Major development in the field of computer vision
-Nearly ready to explain how to train a model to my cat
+My model just memorized the homework
 Today's detour involves language models
 Following a very promising lead on AI agents
 Getting a little better at pretending I can count tokens
@@ -5494,7 +5507,7 @@ Just found out buttercream can start an argument
 Rehearsing how to resist warm cookies in my head
 My best guess about oven temperatures has been humbled
 Today's special is yeast with a side of confusion
-Nearly ready to explain how to knead dough to my cat
+Apparently dough needs a workout too
 Learning the local dialect of cake frosting
 I owe croissant layers a formal apology
 Turns out there's a trick to learning how to frost a cake
@@ -5758,7 +5771,7 @@ Tiny plot twist involving hammocks
 I was told it would be easy to pack light
 I blinked and now I have opinions on mosquitoes
 An extremely unofficial review of trail snacks
-Nearly ready to explain how to fold a sleeping bag to my cat
+The sleeping bag has outgrown its bag
 Adding waterproof socks to my trivia-night arsenal
 Just found out camp stoves can start an argument
 Building up the nerve to pitch a tent
@@ -6121,7 +6134,7 @@ Putting the rest of the world on hold for color theory
 Hoping muscle memory knows how to clean a brush
 The unofficial fan club for landscape studies is now in session
 My brain just opened another tab for watercolors
-Nearly ready to explain how to shade a portrait to my cat
+One more shadow and this portrait needs a flashlight
 Coffee in hand, paint palettes on the agenda
 Learning the local dialect of paint mixing
 Collecting increasingly specific advice on how to paint a straight line
@@ -6190,7 +6203,7 @@ I owe reverb tails a formal apology
 My backup plan is to build a beat tomorrow
 Finding out where synth patches fits in the grand scheme of things
 I now know exactly one thing about vocal tracks
-Nearly ready to explain how to find the bass to my cat
+The bass was hiding under the drums
 Investigating drum loops with absolutely no credentials
 Tiny plot twist involving bass lines
 This might be the day I finally time a drum fill
@@ -6283,7 +6296,7 @@ The unofficial fan club for alien planets is now in session
 My current side quest is to spot a planet
 A moment of silence for my old theory about space telescopes
 Spending my last two brain cells on black holes
-Nearly ready to explain how to explain a black hole to my cat
+My explanation disappeared into the black hole
 Pretty sure Saturn's rings will be on the final
 My new personality is mostly solar flares
 On a mission to measure a light year with style points
@@ -6442,7 +6455,7 @@ Making ancient empires tomorrow's fun fact
 Getting dangerously close to knowing how to read an ancient map
 A moment of silence for my old theory about ancient ruins
 Taking castle logistics far too seriously for a hobby
-Nearly ready to explain how to recognize a dynasty to my cat
+The family tree just became a dynasty
 Pondering royal feuds with the intensity of a chess grandmaster
 Taking notes on missing artifacts like there's prize money
 Preparing to remember which century with unreasonable confidence
@@ -6625,7 +6638,7 @@ Putting the rest of the world on hold for turbines
 This might be the day I finally model a mechanism
 My best guess about mechanical advantage has been humbled
 Attending a very informal seminar on safety factors
-Nearly ready to explain how to design a gearbox to my cat
+Every gear fits except the one in my hand
 Unexpected character development courtesy of stress tests
 At this rate I'll dream about hydraulics
 Who knew it took this much patience to distribute a load?
@@ -6712,7 +6725,7 @@ A perfectly normal amount of interest in blueprints
 I may have exaggerated my ability to read the plans
 I thought I understood tower cranes. Cute.
 Investigating scaffolding with absolutely no credentials
-Nearly ready to explain how to spot a crooked stud to my cat
+The level has serious doubts about this wall
 Today's detour involves concrete pours
 I didn't expect to have a favorite part of excavators
 Trying to level a foundation without making it a whole thing
@@ -7075,7 +7088,7 @@ Watching wildlife make its own rules
 Taking a safari through the screen
 My new personality is mostly safari sightings
 I can explain wild animals right up until someone asks
-Nearly ready to explain how to tell the twins apart to my cat
+Still trying to tell the twins apart
 Filing trail cameras under things I suddenly care about
 Trying to act casual about animal tracks
 This might be the day I finally follow a migration
@@ -7090,7 +7103,7 @@ Mentally preparing a slideshow about wildlife footage
 Deciding whether I really need to recognize a call
 Unexpected character development courtesy of animal camouflage
 An extremely unofficial review of migration routes
-My plan to spot a camouflaged cat now has subplots
+My plan to spot hidden wildlife now has subplots
 My best guess about safari sightings has been humbled
 A brief obsession with wild animals, now in overtime
 About to tell the twins apart, give or take a learning curve
@@ -7108,7 +7121,7 @@ A whole new appreciation for wildlife footage just dropped
 Turns out there's a trick to learning how to recognize a call
 Practicing my thoughtful nod during the bit about animal camouflage
 There's a surprising amount of drama in migration routes
-Setting a personal best for time spent trying to spot a camouflaged cat
+Setting a personal best for time spent trying to spot hidden wildlife
 Somehow this counts as research into safari sightings
 My brain has reserved a whole shelf for wild animals
 Negotiating with my attention span to tell the twins apart
@@ -7126,7 +7139,7 @@ Who knew there were factions within the world of wildlife footage?
 Finding out how many steps it takes to recognize a call
 Currently in the beginner division of animal camouflage
 This was supposed to be a quick look at migration routes
-Rehearsing how to spot a camouflaged cat in my head
+Rehearsing how to spot hidden wildlife in my head
 Taking a scenic detour through safari sightings
 Collecting fun facts about wild animals like rare coins
 Giving myself partial credit for trying to tell the twins apart
@@ -7144,7 +7157,7 @@ No one told me wildlife footage would have lore
 I could recognize a call in theory. Heavy emphasis on theory.
 I could probably talk about animal camouflage for eleven seconds
 I didn't expect to have a favorite part of migration routes
-Almost qualified to spot a camouflaged cat with supervision
+Almost qualified to spot hidden wildlife with supervision
 The unofficial verdict on safari sightings is still out
 Following a very promising lead on wild animals
 There's a nonzero chance I'll tell the twins apart today
@@ -7162,7 +7175,7 @@ Suddenly fascinated by the economics of wildlife footage
 Preparing to recognize a call with unreasonable confidence
 Considering a minor in animal camouflage
 Today's detour involves migration routes
-Aiming to spot a camouflaged cat with minimal plot twists
+Aiming to spot hidden wildlife with minimal plot twists
 Learning the local dialect of safari sightings
 The tiny details of wild animals have my full attention
 I'd like to tell the twins apart before the next ice age
@@ -7222,7 +7235,7 @@ Suddenly fascinated by the economics of lab experiments
 Rehearsing how to test a hypothesis in my head
 The first rule of gravity is apparently complicated
 I came for answers and stayed for microscopes
-Nearly ready to explain how to balance an equation to my cat
+The equation balanced before I helped
 The unofficial verdict on lab goggles is still out
 My inner nerd just discovered the periodic table
 Aiming to identify an element with minimal plot twists
@@ -7384,7 +7397,7 @@ I came for answers and stayed for stand-up sets
 Preparing to time a punchline with unreasonable confidence
 I brought a snack to the discussion about deadpan delivery
 I could probably talk about callbacks for eleven seconds
-Nearly ready to explain how to land a joke to my cat
+My punchline missed its landing
 I didn't expect to have a favorite part of awkward pauses
 Opening a one-person debate about comic timing
 There's a nonzero chance I'll remember the funny part today
@@ -8290,7 +8303,7 @@ My calendar did not account for room layouts
 Collecting increasingly specific advice on how to patch a wall
 This side quest is sponsored by baseboards
 Currently outnumbered by opinions on paint swatches
-Nearly ready to explain how to fix a leak to my cat
+The leak has relocated two inches to the left
 '@ -split '\r?\n'
 $phrases['video-DIY projects'] = @'
 Watching a quick DIY project require twelve tools
@@ -8377,7 +8390,7 @@ My best guess about homemade gadgets has been humbled
 Making it look surprisingly difficult to read the instructions
 A brief obsession with upcycling, now in overtime
 Currently outnumbered by opinions on project budgets
-Nearly ready to explain how to reuse leftovers to my cat
+Leftovers are auditioning for a second dinner
 I could probably talk about hardware runs for eleven seconds
 Collecting fun facts about weekend projects like rare coins
 Getting dangerously close to knowing how to fix it with scraps
@@ -8440,7 +8453,7 @@ The tiny details of step two have my full attention
 Collecting increasingly specific advice on how to pause at the right time
 The unofficial verdict on unexplained clicks is still out
 I brought a snack to the discussion about the pause button
-Nearly ready to explain how to finish step one to my cat
+Step one already needs a tutorial
 A whole new appreciation for beginner mistakes just dropped
 One quick look at expert shortcuts, three hours ago
 Giving myself partial credit for trying to undo a shortcut
@@ -8530,7 +8543,7 @@ The rabbit hole marked optional arguments has a basement
 Step two is to decode the error. Still looking for step one.
 The tiny details of error codes have my full attention
 Putting API docs on my imaginary exam
-Nearly ready to explain how to find a working example to my cat
+That working example deserves a frame
 I blinked and now I have opinions on default settings
 There's a surprising amount of drama in footnotes
 My imaginary coach says I can read the manual
@@ -8650,7 +8663,7 @@ An oddly satisfying moment for fans of reference lists
 Giving myself partial credit for trying to remember a fun fact
 Currently in the beginner division of linked articles
 There goes my plan to spend less time on historical trivia
-Nearly ready to explain how to find the original source to my cat
+Following the footnotes back to the source
 One quick look at obscure facts, three hours ago
 Putting the rest of the world on hold for related topics
 The first few attempts to win trivia night were strictly for science
@@ -8761,7 +8774,7 @@ The tiny details of unit tests have my full attention
 I may have exaggerated my ability to close a bracket
 Finding out where dependencies fits in the grand scheme of things
 Today's detour involves documentation
-Nearly ready to explain how to read my own code to my cat
+Past me could have left a comment
 Making room in my brain for console logs
 Investigating code reviews with absolutely no credentials
 Preparing to name a variable with unreasonable confidence
@@ -8890,7 +8903,7 @@ Filing version numbers under things I suddenly care about
 One tiny breakthrough and I might actually make it look intentional
 Giving creative decisions the attention my laundry deserves
 Currently outnumbered by opinions on fonts
-Nearly ready to explain how to finish a draft to my cat
+The final draft has requested another draft
 An unscheduled deep dive into rough drafts
 Investigating alignment with absolutely no credentials
 About to align two things, give or take a learning curve
@@ -8923,7 +8936,7 @@ Here's where boss fights gets interesting
 My inner optimist thinks I can clear a level
 I have officially underestimated loot drops
 Giving leveling up a suspiciously thorough second look
-Nearly ready to explain how to unlock an achievement to my cat
+That achievement took a very specific accident
 Tiny plot twist involving skill points
 My five-minute phase with quest markers continues
 Starting to suspect I can beat the boss
@@ -9124,7 +9137,7 @@ An extremely unofficial review of opening riffs
 There's a nonzero chance I'll pick a song today
 Asking the big questions about bass drops
 Today's special is background music with a side of confusion
-Nearly ready to explain how to build a playlist to my cat
+The playlist has more plot twists than expected
 My brain just opened another tab for favorite songs
 The jury is still deliberating on volume levels
 My inner optimist thinks I can stay on beat
@@ -9274,7 +9287,7 @@ Giving typing indicators the attention my laundry deserves
 About to pick an emoji, give or take a learning curve
 The rabbit hole marked inside jokes has a basement
 Attending a very informal seminar on perfect emojis
-Nearly ready to explain how to catch up on chat to my cat
+Chat moved three topics while I blinked
 I brought a snack to the discussion about unread messages
 Putting the rest of the world on hold for chat etiquette
 Today's stretch goal is to find the right GIF
@@ -10106,17 +10119,172 @@ function Update-ActivityTimeout([bool]$eligible,[datetime]$now=[datetime]::UtcNo
         Clear-EhkoActivity
     }
 }
+function Get-StatusPages([string]$text){
+    # Keep words intact and rebalance each remaining section to avoid a tiny last page.
+    $rest=$text.Trim()
+    while($rest.Length -gt 26){
+        $goal=[int][Math]::Ceiling($rest.Length/[Math]::Ceiling($rest.Length/26.0))
+        $cut=$rest.LastIndexOf(' ',$goal)
+        $next=$rest.IndexOf(' ',$goal)
+        if($next -ge 0 -and ($cut -lt 2 -or ($next -le 26 -and ($next-$goal) -le ($goal-$cut)))){$cut=$next}
+        if($cut -lt 2 -or $rest.Length-$cut -le 2){break}
+        $part=$rest.Substring(0,$cut).TrimEnd()
+        $rest=$rest.Substring($cut+1).TrimStart()
+        if($part.EndsWith(' |')){$part=$part.Substring(0,$part.Length-2).TrimEnd()}
+        if($rest.StartsWith('| ')){$rest=$rest.Substring(2).TrimStart()}
+        if($part){$part}
+    }
+    if($rest){$rest}
+}
+$script:pageSeconds=5
+$script:retrySeconds=0
+$script:retryAt=[datetime]::MinValue
+function Delay-StatusRetry {
+    $script:retrySeconds=[math]::Min(60,[math]::Max($pageSeconds,2*$retrySeconds))
+    $script:retryAt=[datetime]::UtcNow.AddSeconds($retrySeconds)
+}
+function Send-StatusPage([string]$full,[string]$section){
+    $nonce=[guid]::NewGuid().ToString()
+    $activity=@{details=$full;status_display_type=2;buttons=@(@{label='Download EHKOAI';url='https://www.manicformania.com/'})}
+    # Discord replaces the activity on each RPC. Reuse the start across pages and new phrases.
+    $activity.type=$presenceSession.type
+    if($presenceSession.platform){$activity.name=$presenceSession.platform}
+    $activity.timestamps=@{start=$presenceSession.start}
+    if($presenceSession.heading){
+        $activity.details=$presenceSession.heading
+        $activity.state=if($section){$section}else{$full}
+        $activity.status_display_type=1
+    }elseif($section){
+        if($activity.type -eq 3){
+            # Keep Watching state stable while the visible details rotate.
+            $activity.state=$full
+            $activity.details=$section
+        }else{
+            $activity.state=$section
+            $activity.status_display_type=1
+        }
+    }
+    $request=@{cmd='SET_ACTIVITY';nonce=$nonce;args=@{pid=$PID;activity=$activity}}
+    Send-Frame 1 ($request | ConvertTo-Json -Depth 6 -Compress)
+    do{$reply=Receive-Frame -Activity}until($reply.nonce -eq $nonce)
+    if($reply.evt -eq 'ERROR'){
+        Delay-StatusRetry
+        return $false
+    }
+    $accepted=($reply.data.details -ceq $activity.details -and $reply.data.status_display_type -eq $activity.status_display_type -and (!$activity.state -or $reply.data.state -ceq $activity.state))
+    if($accepted){
+        $script:retrySeconds=0
+        $script:retryAt=[datetime]::MinValue
+    }
+    return $accepted
+}
+function Get-PageSource {
+    if($recapPage){return 'stream|'+$recapPage.Channel}
+    if($youtubePlaying){return 'yt|'+$youtubePlaying[5]+'|'+$youtubePlaying[2]}
+    if($fullscreenGame){return 'game|'+$fullscreenGame.Pid}
+    if($script:watchPage){return 'video|'+$script:sampleWindow}
+    return 'window|'+$script:sampleWindow
+}
+# Compose can shorten the game or creator to fit Discord's 128-character limit.
+function Remove-StatusLabel([string]$text,[string]$label,[switch]$AllowShort){
+    $split=$text.IndexOf(' | ')
+    if(!$label -or $split -lt 2 -or $text.Length-$split -lt 5){return $text}
+    $first=$text.Substring(0,$split)
+    if($first -ceq $label -or ($AllowShort -and $first.EndsWith('…') -and $label.StartsWith($first.Substring(0,$split-1),[StringComparison]::Ordinal))){
+        return $text.Substring($split+3)
+    }
+    return $text
+}
+function Get-StatusLayout([string]$text){
+    $layout=@{heading='';body=$text}
+    if($specificity -ne 2){return $layout}
+    if($recapPage){
+        $channel=$recapPage.Channel -replace '^kick\.',''
+        $body=Remove-StatusLabel $text $channel
+        # A quiet shared stream may have no prefix. Do not send an old prefix after sharing stops.
+        if(![EhkoRecap]::Sharing($recapPage.Channel)){
+            if($body -cne $text -or $recapPage.Kick){return $null}
+            return $layout
+        }
+        if($channel.Length -lt 2){return $layout}
+        $layout.heading=$channel
+        $layout.body=$body
+        $gameLabel=[EhkoRecap]::SafeGame($twitchGame)
+        if($gameLabel -and ($channel.Length+3+$gameLabel.Length) -le 128){
+            $layout.heading+=' | '+$gameLabel
+            $layout.body=Remove-StatusLabel $body $gameLabel -AllowShort
+        }
+    }elseif($youtubePlaying){
+        $author=[YouTubeInput]::SafeChannel($youtubePlaying[4])
+        $layout.body=Remove-StatusLabel $text $author -AllowShort
+        if($layout.body -cne $text){
+            $layout.heading=$author
+            if($matchedLive.game -and ($author.Length+3+$matchedLive.game.Length) -le 128){
+                $layout.heading+=' | '+$matchedLive.game
+                $layout.body=Remove-StatusLabel $layout.body $matchedLive.game -AllowShort
+            }
+        }
+    }
+    return $layout
+}
+function Start-StatusPages([string]$text){
+    if([datetime]::UtcNow -lt $retryAt){return $false}
+    $key=Get-PageSource
+    if($youtubePlaying -and $youtubePlaying[5]){$key='yt|'+$youtubePlaying[5]}
+    if(!$script:presenceSession -or $script:presenceSession.key -cne $key){
+        $kind=if($recapPage -or $youtubePlaying -or $script:watchPage){3}else{0}
+        $platform=if($recapPage.Kick){'Kick'}elseif($recapPage){'Twitch'}elseif($kind -eq 3){'YouTube'}
+        $script:presenceSession=@{key=$key;type=$kind;platform=$platform;start=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
+    }
+    $script:roll=$null
+    $layout=Get-StatusLayout $text
+    if(!$layout){return $false}
+    $presenceSession.heading=$layout.heading
+    $text=$layout.body
+    if($options.Rolling -and $text.Length -gt 26){
+        $pages=@(Get-StatusPages $text)
+        if($pages.Count -gt 1 -and !@($pages|Where-Object {$_.Length -lt 2}).Count -and (Send-StatusPage $text $pages[0])){
+            $script:roll=@{pages=$pages;index=0;source=(Get-PageSource);next=[datetime]::UtcNow.AddSeconds($pageSeconds)}
+            return $true
+        }
+    }
+    if([datetime]::UtcNow -lt $retryAt){return $false}
+    $ok=Send-StatusPage $text ''
+    if(!$ok -and [datetime]::UtcNow -ge $retryAt){Delay-StatusRetry}
+    return $ok
+}
+function Step-StatusPages {
+    if(!$roll -or !$shown -or [datetime]::UtcNow -lt $roll.next){return}
+    if(!$options.Rolling -or $options.Paused -or $badSettings -or $emptySince -or
+       ($sharedPage -and ![EhkoRecap]::Sharing($sharedPage.Channel)) -or
+       (Get-PageSource) -cne $roll.source -or !(Test-StatusWindow) -or (Sync-EhkoSettings)){
+        $script:roll=$null;return
+    }
+    $index=($roll.index+1)%$roll.pages.Count
+    if(!(Send-StatusPage $shown $roll.pages[$index])){
+        # Keep the last confirmed index. Recheck the source and privacy before retrying.
+        if([datetime]::UtcNow -ge $retryAt){Delay-StatusRetry}
+        $roll.next=$retryAt
+        return
+    }
+    $roll.index=$index
+    $roll.next=[datetime]::UtcNow.AddSeconds($pageSeconds)
+}
 function Clear-EhkoActivity {
+    $script:roll=$null
     $nonce=[guid]::NewGuid().ToString()
     $clear=@{cmd='SET_ACTIVITY';nonce=$nonce;args=@{pid=$PID;activity=$null}}
     Send-Frame 1 ($clear | ConvertTo-Json -Depth 5 -Compress)
     do { $reply=Receive-Frame } until ($reply.nonce -eq $nonce)
     if($reply.evt -eq 'ERROR'){throw 'Discord could not clear activity'}
+    $script:presenceSession=$null
     $script:emptySince=$null
     $script:shown=''
     $script:shownSource=''
     $script:kickInputs=''
     $script:confirmedModel=''
+    $script:shownMatch=$null
+    $script:confirmedChrome=''
     $script:lastSeen=0
     $script:sharedPage=$null
     Publish-EhkoState
@@ -10174,6 +10342,7 @@ function Read-VerifiedPool($window,[switch]$TwitchOnly) {
             }
             if ($window -ne [PhraseWindow]::GetForegroundWindow() -or $pattern.Current.Value -cne $address) { return 'hold' }
             if ((Get-TopicPool video $title '') -eq 'wander' -or $title -match '18\s*\+|onlyfans|nudity|erotic|sexual|adult only|casino|gambling') {return 'hold'}
+            $script:watchPage=$true
             Set-EhkoExcerpt $excerptSource
             if ($aiReady) { Set-EhkoHint $title }
             if ($site -eq 'live' -or $title -match '(?i)\blive\s*stream(?:ing)?\b|^\s*(?:\(\d+\)\s*)?(?:\x5bLIVE\x5d|LIVE\s*[:|-]|\uD83D\uDD34)|\|\s*live\b') {
@@ -10222,27 +10391,79 @@ function Get-BackgroundStream {
         return 'stream'
     }
 }
-function Get-KickCaption($view){
-    if(!$view -or !$options.Titles -or $options.Paused -or $specificity -le 0 -or
-        ![EhkoRecap]::Sharing('kick.'+$view[1]) -or ($view[6] -and $view[6] -match $avoid)){
-        $script:kickWindow=$null
-        return ''
+# Match public live channel names exactly, apart from case. Never merge an ordinary upload.
+function Get-MatchedLive($video,[string]$stream){
+    if(!$video -or $video[1] -ne '1' -or !$video[5] -or $video[0] -ne $options.Display -or
+       $specificity -lt 1 -or !$options.Titles -or $options.Paused -or $badSettings){return}
+    $name=([string]$video[4]).ToLowerInvariant()
+    if($name -notmatch '^[a-z0-9_]{1,25}$' -or ($stream -and ($stream -replace '^kick\.','') -ne $name)){return}
+    $games=@()
+    $parts=@()
+    $shared=0
+    foreach($login in $name,("kick."+$name)){
+        if(![EhkoRecap]::Sharing($login)){continue}
+        $shared++
+        $game=[EhkoRecap]::Game($login)
+        if($game -and $game -notin $games -and (!$avoid -or $game -notmatch $avoid)){$games+=$game}
+        $code=[EhkoRecap]::Read($login)
+        if($code -lt 0){continue}
+        $label=if($login -eq $name){'Twitch'}else{'Kick'}
+        $hint=[EhkoRecap]::Hints($login,$code).Split(',')[0]
+        if(!$hint -or ($avoid -and $hint -match $avoid)){$hint=[EhkoRecap]::Lead($code)}
+        if($hint){$parts+="$label chat: $hint."}
     }
-    if(!$script:kickWindow){$script:kickWindow=[KickCaptionWindow]::new()}
-    $id=$options.Display+'|'+$view[1]
-    return $script:kickWindow.Observe($id,$view[6],($view.Count -gt 7 -and $view[7] -eq '1'),[long]([datetime]::UtcNow.Ticks/10000))
+    $game=if($games.Count -eq 1){$games[0]}else{''}
+    if($shared -lt 2){$parts=@()}
+    elseif($video.Count -ge 8 -and $video[7] -cmatch '^[a-z ]{3,40}$' -and (!$avoid -or $video[7] -notmatch $avoid)){
+        $parts+='YouTube chat: '+$video[7]+'.'
+    }
+    if(!$game -and !$parts.Count){return}
+    $context=$parts -join ' '
+    if($game){$context="Game: $game. "+$context}
+    return @{game=$game;combined=($shared -eq 2);context=$context;key=($name+'|'+$video[5]+'|'+$shared+'|'+$context);name=$name;video=$video[5];mode=$specificity}
+}
+function Sync-MatchedLive {
+    $script:matchedLive=$null
+    if(!$recapPage -and !$youtubePlaying){return}
+    $script:matchedLive=Get-MatchedLive ([YouTubeInput]::Read()) $recapPage.Channel
+    if($youtubePlaying -and $matchedLive.video -cne $youtubePlaying[5]){$script:matchedLive=$null}
+}
+function Test-MatchedLive {
+    if(!$script:shownMatch){return $true}
+    $current=Get-MatchedLive ([YouTubeInput]::Read()) $shownMatch.name
+    return ($current -and $current.video -ceq $shownMatch.video -and $specificity -eq $shownMatch.mode -and
+        $current.game -eq $shownMatch.game -and (!$shownMatch.combined -or [YouTubeInput]::SharedLive($shownMatch.name)))
+}
+function Sync-ChromeTopic {
+    $script:chromeTopic=$script:chromeSource=''
+    if(!('ChromeCaption' -as [type])){return}
+    $id=''
+    if($options.ChromeCC -and $options.AI -and $options.Titles -and !$options.Paused -and !$badSettings -and $specificity -gt 0){
+        if($recapPage -and !$recapPage.Embedded -and [EhkoRecap]::Sharing($recapPage.Channel)){
+            if($recapPage.Kick){
+                $playing=[KickView]::Read($options.Display)
+                if($playing -and $playing[2] -eq '1' -and ('kick.'+$playing[1]) -ceq $recapPage.Channel){$id=$recapPage.Channel}
+            }elseif($recapPage.Window -eq [PhraseWindow]::GetForegroundWindow()){$id=$recapPage.Channel}
+        }elseif($youtubePlaying -and $youtubePlaying[5]){
+            $id='yt:'+$youtubePlaying[5]
+        }
+    }
+    if(!$id){[ChromeCaption]::Clear();return}
+    $script:chromeSource=$id
+    $topic=[ChromeCaption]::Read($id)
+    if($topic -and $topic -notmatch $avoid){$script:chromeTopic=$topic}
 }
 function Get-KickPool($view){
     if(!$view){return}
     $channel='kick.'+$view[1]
     if(![EhkoRecap]::Sharing($channel)){return}
-    $topic=Get-KickCaption $view
-    $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero;Topic=$topic}
+    $script:recapPage=@{Kick=$true;Channel=$channel;Window=[intptr]::Zero}
     $game=[EhkoRecap]::Game($channel)
     if($game){return Get-TwitchGamePool $game}
     return 'stream'
 }
 function Get-CurrentPool {
+    $script:watchPage=$false
     $script:fullscreenGame=$null
     $script:youtubePlaying=$null
     $script:youtubeConnected=$false
@@ -10280,7 +10501,7 @@ function Get-CurrentPool {
             $live=[CaptionSignal]::Read()
             if($live -and [EhkoRecap]::Sharing($live[0])){
                 $script:sampleWindow=[intptr]([long]$live[1])
-                $script:recapPage=@{Embedded=$true;Window=$script:sampleWindow;Channel=$live[0];Topic=$live[2]}
+                $script:recapPage=@{Embedded=$true;Window=$script:sampleWindow;Channel=$live[0]}
                 $game=[EhkoRecap]::Game($live[0])
                 if($game){return Get-TwitchGamePool $game}
                 return 'stream'
@@ -10339,7 +10560,7 @@ function Send-Frame([int]$op, [string]$json) {
     $writer.Write($bytes)
     $writer.Flush()
 }
-function Receive-Frame {
+function Receive-Frame([switch]$Activity) {
     while ($true) {
         $op = $reader.ReadInt32()
         $size = $reader.ReadInt32()
@@ -10348,7 +10569,7 @@ function Receive-Frame {
         if ($op -eq 3) { Send-Frame 4 $json; continue }
         if ($op -eq 4) { continue }
         $reply = $json | ConvertFrom-Json
-        if ($op -eq 2 -or $reply.evt -eq 'ERROR') { throw 'Discord rejected the request. Check the Application ID.' }
+        if ($op -eq 2 -or (!$Activity -and $reply.evt -eq 'ERROR')) { throw 'Discord rejected the request. Check the Application ID.' }
         return $reply
     }
 }
@@ -10398,6 +10619,7 @@ while ($true) {
                 ![EhkoRecap]::Sharing($sharedPage.Channel))){
                 Clear-EhkoActivity
             }
+            if($shownMatch -and !(Test-MatchedLive)){Clear-EhkoActivity}
             if ($badSettings -or $options.Paused) {
                 Update-ActivityTimeout $false
                 $grace=$null; Wait-ForControl 2; continue
@@ -10420,6 +10642,10 @@ while ($true) {
                 Wait-ForControl 3
                 continue
             }
+            if([datetime]::UtcNow -lt $retryAt){
+                Wait-ForControl ([math]::Min(2.0,($retryAt-[datetime]::UtcNow).TotalSeconds))
+                continue
+            }
             $source='library'
             if (Sync-EhkoSettings) {continue}
             $gameBlocked=$options.AI -and $aiReady -and $options.GamePause -and ($pool -in 'play','idle' -or [EhkoCpu]::GameRunning() -or [EhkoCpu]::BusyWindow())
@@ -10427,13 +10653,29 @@ while ($true) {
             if($script:fullscreenGame -and $specificity -eq 2){$script:spotTopic=$script:fullscreenGame.Name}
             if($recapPage -and $specificity -gt 0){$script:spotTopic=$twitchGame}
             $theme=if($recapPage){[EhkoRecap]::Read($recapPage.Channel)}else{-1}
-            $captionTopic=if(($recapPage.Embedded -or $recapPage.Kick) -and $specificity -gt 0){$recapPage.Topic}else{''}
+            Sync-ChromeTopic
+            Sync-MatchedLive
+            $chromeInput=$chromeTopic
+            $captionTopic=if($recapPage){$chromeInput}else{''}
             $preferAI=$options.AI -and !$gameBlocked
             if($preferAI -and !$grace){$grace=[Diagnostics.Stopwatch]::StartNew()}
             $script:ytCue=''
             $script:waitingForGame=$false
             $phrase='';$joke=''
-            if($theme -ge 0){
+            $eventLine=''
+            if($eventChannel -and $recapPage.Channel -eq $eventChannel -and $specificity -gt 0 -and $sharedPage.Channel -eq $eventChannel){
+                $pulse=[EhkoRecap]::Pulse($eventChannel)
+                if($pulse -and $pulse[0] -eq $eventStamp -and (Test-StreamEvent $pulse $lastSeen $script:lastEventSent ([datetime]::UtcNow.Ticks))){
+                    $eventLine=Get-StreamEventLine $pulse[1]
+                }
+            }
+            $script:eventChannel=''
+            if($eventLine){
+                $phrase=$eventLine
+                $source='event'
+                $captionTopic='';$clues='';$grace=$null
+                if($specificity -eq 2 -and $theme -ge 0){$phrase=($recapPage.Channel -replace '^kick\.','')+' | '+$phrase}
+            }elseif($theme -ge 0){
                 $script:generatedTopic=''
                 $clues=if($specificity -gt 0){[EhkoRecap]::Hints($recapPage.Channel,$theme)}else{''}
                 # Display the strongest screened mention even when the model returns a broad label.
@@ -10449,14 +10691,15 @@ while ($true) {
                 try { $phrase=Select-EhkoPhrase $pool $last -NoLibrary -Game $twitchGame -Caption $captionTopic } catch { $phrase='' }
                 if(!$phrase){$source='library'}
             }
-            if($theme -lt 0 -and $phrase){
+            if($theme -lt 0 -and $phrase -and !$eventLine){
                 $candidate=$phrase
                 if($recapPage -and $specificity -gt 0 -and $twitchGame){
                     if($phrase.IndexOf($twitchGame,[StringComparison]::OrdinalIgnoreCase) -lt 0){$phrase="$twitchGame | $phrase"}
                 }else{$phrase=Format-EhkoPhrase $phrase}
                 if($phrase.Length -gt 128 -or !$phrase.Contains($candidate)){$source='library';$phrase=''}
             }
-            $remainingSeconds=Get-AiGraceRemaining $preferAI ($source -in 'local','recapAI') $grace.Elapsed.TotalSeconds
+            $script:waitLimit=if($recapPage -and $lastSeen -and (!$options.Groq -or $groqWait -gt [datetime]::UtcNow.Ticks)){15.0}else{60.0}
+            $remainingSeconds=Get-AiGraceRemaining $preferAI ($source -in 'local','recapAI','event') $grace.Elapsed.TotalSeconds $script:waitLimit
             if($remainingSeconds -gt 0){
                 $script:titleHint='';$script:originalHeadline=''
                 $engineState="Waiting for AI "+[Math]::Ceiling($remainingSeconds)+"s"
@@ -10488,28 +10731,27 @@ while ($true) {
                 Wait-ForControl 2
                 continue
             }
+            if($eventLine){
+                $verify=[EhkoRecap]::Pulse($recapPage.Channel)
+                if(!$verify -or $verify[0] -ne $eventStamp -or !(Test-RecapPage $recapPage)){continue}
+            }
             if($theme -ge 0 -and [EhkoRecap]::Read($recapPage.Channel) -ne $theme){Wait-ForControl 1;continue}
             if($theme -ge 0 -and $clues -and [EhkoRecap]::Hints($recapPage.Channel,$theme) -ne $clues){Wait-ForControl 1;continue}
-            if($captionTopic -and $recapPage.Kick -and $source -in 'local','recapAI'){
-                $stillPlaying=[KickView]::Read($options.Display)
-                if(!$stillPlaying -or ('kick.'+$stillPlaying[1]) -cne $recapPage.Channel -or (Get-KickCaption $stillPlaying) -cne $captionTopic){Wait-ForControl 1;continue}
-            }elseif($captionTopic -and !$recapPage.Kick){
-                $stillPlaying=[CaptionSignal]::Read()
-                if(!$stillPlaying -or $stillPlaying[0] -ne $recapPage.Channel -or $stillPlaying[2] -ne $captionTopic){Wait-ForControl 1;continue}
+            if($chromeInput -and $source -in 'local','recapAI'){
+                Sync-ChromeTopic
+                if($chromeInput -cne $chromeTopic -or ![ChromeCaption]::Verify($chromeSource,$chromeInput)){Wait-ForControl 1;continue}
             }
-            $nonce = [guid]::NewGuid().ToString()
-            # Discord member list: display the details field (2) instead of the app name (0).
-            $activity = @{details=$phrase; status_display_type=2; buttons=@(@{label='Download EHKOAI';url='https://www.manicformania.com/'})}
-            $request = @{cmd='SET_ACTIVITY';nonce=$nonce;args=@{pid=$PID;activity=$activity}}
-            Send-Frame 1 ($request | ConvertTo-Json -Depth 6 -Compress)
-            do { $reply = Receive-Frame } until ($reply.nonce -eq $nonce)
+            if($matchedLive){
+                $fresh=Get-MatchedLive ([YouTubeInput]::Read()) $recapPage.Channel
+                if($fresh.key -cne $matchedLive.key){Wait-ForControl 1;continue}
+            }
+            $confirmed=Start-StatusPages $phrase
             $grace=$null
-            $confirmed = ($reply.data.status_display_type -eq 2 -and $reply.data.details -ceq $phrase)
             Write-Output ('{0:O} Activity accepted. Phrase display confirmed: {1}. Source: {2}' -f [DateTime]::UtcNow,$confirmed,$source)
             if ($confirmed) {
+                $script:shownMatch=$matchedLive
                 $refill=$false
                 if($source -eq 'recapAI' -and $script:pendingSlot){
-                    $deliveredSlot=$script:pendingSlot
                     Confirm-EhkoJoke $joke
                     $refill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
                 }
@@ -10519,7 +10761,7 @@ while ($true) {
                     $videoRefill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
                 }
                 $last=$phrase
-                if($recapPage.Kick -or $theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
+                if(($recapPage -and $presenceSession.heading) -or $recapPage.Kick -or $theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
                 else{$script:sharedPage=$null}
                 $sentCount++
                 if ($source -in 'local','recapAI') { $aiCount++ }
@@ -10529,9 +10771,15 @@ while ($true) {
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'local'){$shownSource='kickCC'}
                 if($script:youtubePlaying){$shownSource=if($source -eq 'local' -and $script:ytCue){'youtubeCC'}elseif($source -eq 'local'){'youtubeAI'}else{'youtube'}}
                 if($source -eq 'recapAI' -and $generatedMood -and $specificity -gt 0){$shownSource+=':'+$generatedMood}
+                if($eventLine){
+                    $script:lastEventSent=[datetime]::UtcNow.Ticks
+                    $script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity
+                    $shownSource=if($recapPage.Kick){'kickEvent'}else{'twitchEvent'}
+                }
                 # Snapshot only after Discord accepts. Delivery keys hold the reaction
                 # and caption stable, but mood and style can drift while generating.
                 $script:kickInputs=''
+                $script:confirmedChrome=if($chromeInput -and $source -in 'local','recapAI'){$chromeInput}else{''}
                 $script:confirmedModel=if($source -eq 'recapAI' -and $script:usedAdapter){'adapter'}else{''}
                 if($recapPage.Kick -and $source -in 'local','recapAI' -and $specificity -gt 0){
                     $subject=if($source -eq 'recapAI'){$script:kickSubject}else{''}
@@ -10540,26 +10788,23 @@ while ($true) {
                 $shown=$phrase
                 $lastSeen=[DateTime]::UtcNow.Ticks
                 $engineState='Connected'
-                if($videoRefill -and (Test-StatusWindow)){
+                if($videoRefill -and !$chromeInput -and (Test-StatusWindow)){
                     try{
                         Set-EhkoHint $script:youtubePlaying[2]
                         $null=Select-EhkoPhrase -RefillOnly $pool $last -NoLibrary
                     }catch{}finally{$script:titleHint='';$script:originalHeadline=''}
                 }
-                if($refill -and !$recapPage.Kick -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
+                if($refill -and $options.Groq -and $groqWait -le [datetime]::UtcNow.Ticks -and !$chromeInput -and !$recapPage.Kick -and [EhkoRecap]::Read($recapPage.Channel) -eq $theme){
                     # Start a refill during the display interval. The next send rechecks the live context.
                     try{$null=Select-EhkoPhrase -RefillOnly 'stream' $last $theme -Clues $named -Game $twitchGame -Caption $captionTopic -DeliveryChannel $recapPage.Channel}catch{}
                 }
-            }else{$engineState='Not confirmed'}
+            }else{
+                $engineState='Not confirmed'
+                if([datetime]::UtcNow -lt $retryAt){continue}
+            }
             Wait-ForControl $intervalSeconds -WatchActivity
         }
     } catch { $engineState="Waiting for Discord"; Write-Warning "Activity unavailable. Retrying." }
     finally { if ($pipe) { $pipe.Dispose() }; if ($aiModuleLoaded) { Stop-EhkoBatch } }
     Wait-ForControl 15
 }
-
-
-
-
-
-

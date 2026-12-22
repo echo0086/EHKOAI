@@ -3,18 +3,6 @@ $ErrorActionPreference='Stop'
 . ./LocalAI.ps1
 Add-Type -Path ./Bridge.cs
 Add-Type -Path ./EhkoCpu.cs
-$w=[KickCaptionWindow]::new()
-if($w.Observe('a','forge',$true,0) -ne 'forge' -or
-    $w.Observe('a','water',$true,2000) -ne 'forge' -or
-    $w.Observe('a','forge',$true,3000) -ne 'forge' -or
-    $w.Observe('a','water',$true,4000) -ne 'forge' -or
-    $w.Observe('a','water',$true,8000) -ne 'water' -or
-    $w.Observe('a','',$true,12000) -ne 'water' -or
-    $w.Observe('a','',$true,18000) -ne '' -or
-    $w.Observe('a','forge',$true,18500) -ne 'forge' -or
-    $w.Observe('b','',$true,19000) -ne '' -or
-    $w.Observe('b','iron',$true,19100) -ne 'iron' -or
-    $w.Observe('b','',$false,19200) -ne ''){throw 'Caption stability'}
 $src=Get-Content -Raw ./ChatSummary.cs
 Add-Type -TypeDefinition ($src+@"
 public class FreshChatTest{
@@ -40,7 +28,7 @@ function Test-EhkoPause {return $false}
 function Start-GroqFree {$script:cloudCalls++;return $false}
 function Start-EhkoBatch($context,$key,$budget,$pair){$script:batch=@{key=$key;pair=$pair;kickSubject=[bool]$pair;budget=1}}
 $cloudCalls=0;$adapterReady=$aiReady=$true;$specificity=2
-$options=@{Groq=$true;AI=$true}
+$options=@{Groq=$true;AI=$true;ChromeCC=$true};$chromeTopic='a boss fight';$chromeSource='kick.test'
 $recapPage=@{Kick=$true;Channel='kick.test';Topic='a boss fight'}
 function Pick {Select-EhkoPhrase stream '' 65946 -Clues 'dodge' -Game 'Just Chatting' -Caption 'a boss fight' -DeliveryChannel 'kick.test'}
 $null=Pick
@@ -58,4 +46,4 @@ $kickExpiry[$batch.key]=[datetime]::UtcNow.AddSeconds(-1)
 $captionKey=$batch.key;$batch=$null
 $null=Pick
 if($cache[$captionKey]){throw 'Expired caption-only queue survived'}
-'Passed Kick freshness, caption stabilization, local priority, queue expiry and trained attribution'
+'Passed Kick freshness, Chrome input, local priority, queue expiry and trained attribution'
