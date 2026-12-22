@@ -16,6 +16,4 @@ EHKOAI turns what you play or watch into a Discord activity. It runs on Windows 
 - **Play games.** Show the game and a reaction, or pause AI generation during gameplay.
 - **Customize your status.** Keep the channel and game on top while long reactions rotate underneath every five seconds.
 
-**Privacy.** AI runs locally by default. While running, EHKOAI automatically sends a random session ID over HTTPS every 90 seconds for the [active session count](USER-GUIDE.md#automatic-active-session-count), even when Discord updates are paused.
-
-[User guide](USER-GUIDE.md) · [Build from source](docs/BUILD.md) · [Report an issue](https://github.com/echo0086/EHKOAI/issues)
+[User guide](USER-GUIDE.md) · [Privacy](USER-GUIDE.md#automatic-active-session-count) · [Build from source](docs/BUILD.md) · [Report an issue](https://github.com/echo0086/EHKOAI/issues)
