@@ -66,6 +66,8 @@ The Windows reader checks the active URL and reads changing caption lines via Ch
 
 ## Twitch and Kick
 
+Each platform keeps up to ten channels. With auto-add on, watching a new stream when the list is full replaces the first saved channel and adds the new one at the end. Revisiting a saved channel keeps its place. Manual additions never remove channels.
+
 Choose **Stream recaps** to open separate Twitch and Kick tabs. Existing Twitch authorization stays in place. Each platform has its own saved channels, connection, sharing consent and humor preferences.
 
 In **Kick**, enter up to ten public channel slugs separated by commas or enable auto-add. Click **Connect**, sign in at Kick, then paste the one-time pairing code from the EHKOAI connection page into the Kick tab and choose **Finish connection**. Never paste developer credentials here. Add channels while connected or edit the list and save. Disconnect pauses listening. Forget session removes saved Kick preferences and revokes the relay session when online.

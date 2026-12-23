@@ -144,7 +144,7 @@ partial class PanelApp {
             Btn(actions,"Save channels",(s,e)=>SaveList(false));
             auto=Check("Auto-add Kick channels I view",prefs.AutoAdd);
             share=Check("Use Kick recaps for Discord status",prefs.Share);
-            Text("Install or reload EHKOAI · YouTube and Kick in Chrome and enable public page titles. Only playing Kick channels on your selected monitor can be shared. Spot On includes the channel and game.",13);
+            Text("Install or reload EHKOAI · YouTube and Kick in Chrome and enable public page titles. Only playing Kick channels on your selected monitor can be shared. At 10 channels, auto-add replaces the first saved channel.",13);
             var account=Row();
             connect=Btn(account,"Connect",Connect);
             Btn(account,"Forget session",Forget);
@@ -166,14 +166,17 @@ partial class PanelApp {
             try{prefs.Save(prefs.Names,share.IsChecked==true,running&&(prefs.AutoAdd||prefs.Names.Length>0));return true;}
             catch{state.Text="Could not save Kick preferences.";return false;}
         }
-        bool SaveList(bool add){
+        bool SaveList(bool add,string viewed=null){
             var raw=(add?prefs.Names+","+extra.Text:channels.Text).Trim();
-            var list=KickClient.Channels(raw);
+            var list=viewed==null?KickClient.Channels(raw):RecapPreferences.WithViewed(KickClient.Channels(prefs.Names),viewed);
             if(list.Length==0&&raw.Length!=0){state.Text="Use 1–10 valid Kick channel names.";return false;}
-            prefs.Names=String.Join(", ",list);channels.Text=prefs.Names;extra.Clear();
-            if(!Persist())return false;
-            epoch++;ClearFeeds();
-            foreach(var n in chats.Keys.Except(list).ToArray()){
+            var previous=prefs.Names;
+            prefs.Names=String.Join(", ",list);
+            if(!Persist()){prefs.Names=previous;return false;}
+            channels.Text=prefs.Names;extra.Clear();
+            epoch++;
+            foreach(var n in feeds.Keys.Except(list).ToArray()){feeds[n].Dispose();feeds.Remove(n);}
+            foreach(var n in KickClient.Channels(previous).Except(list)){
                 chats.Remove(n);after.Remove(n);games.Remove(n);turns.Remove(n);live.Remove(n);
             }
             due=DateTime.MinValue;state.Text="Kick channels saved.";Render();return true;
@@ -224,8 +227,8 @@ partial class PanelApp {
             if(!running)return;
             var view=KickViewing();
             var list=KickClient.Channels(prefs.Names);
-            if(auto.IsChecked==true&&view!=null&&view[2]=="1"&&!list.Contains(view[1])&&list.Length<10&&channels.Text==prefs.Names&&extra.Text==""){
-                extra.Text=view[1];SaveList(true);list=KickClient.Channels(prefs.Names);
+            if(auto.IsChecked==true&&view!=null&&view[2]=="1"&&KickView.Valid(view[1])&&!list.Contains(view[1])&&channels.Text==prefs.Names&&extra.Text==""){
+                if(SaveList(false,view[1]))list=KickClient.Channels(prefs.Names);
             }
             if(DateTime.UtcNow-good>TimeSpan.FromSeconds(45)){live.Clear();chats.Clear();ClearFeeds();}
             Render();

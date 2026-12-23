@@ -28,6 +28,7 @@ internal sealed class TwitchClient : IDisposable
     readonly SemaphoreSlim additions=new SemaphoreSlim(1,1);
     string liveSocket;
     Dictionary<string,string> liveChannels;
+    readonly Dictionary<string,string> subscriptions=new Dictionary<string,string>();
     volatile string bearer, user;
     static readonly object storage = new object();
     static readonly SemaphoreSlim exchanges = new SemaphoreSlim(1,1);
@@ -155,9 +156,9 @@ internal sealed class TwitchClient : IDisposable
         return new JavaScriptSerializer { MaxJsonLength=262144, RecursionLimit=32 }.DeserializeObject(json);
     }
 
-    async Task<object> Request(string url, HttpContent data, string access, CancellationToken ct)
+    async Task<object> Request(string url, HttpContent data, string access, CancellationToken ct,bool delete=false)
     {
-        using(var req=new HttpRequestMessage(data==null ? HttpMethod.Get : HttpMethod.Post,url))
+        using(var req=new HttpRequestMessage(delete?HttpMethod.Delete:data==null ? HttpMethod.Get : HttpMethod.Post,url))
         {
             req.Content=data;
             if(access!=null)
@@ -167,6 +168,7 @@ internal sealed class TwitchClient : IDisposable
             }
             using(var response=await http.SendAsync(req,ct).ConfigureAwait(false))
             {
+                if(delete && (response.StatusCode==HttpStatusCode.NoContent||response.StatusCode==HttpStatusCode.NotFound))return null;
                 if(response.IsSuccessStatusCode)
                     return Decode(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 if(url==OAuth+"token" && response.StatusCode==HttpStatusCode.BadRequest)
@@ -201,7 +203,7 @@ internal sealed class TwitchClient : IDisposable
         return info;
     }
 
-    async Task<object> HelixRequest(string url,string json,CancellationToken ct)
+    async Task<object> HelixRequest(string url,string json,CancellationToken ct,bool delete=false)
     {
         for(int attempt=0;;attempt++)
         {
@@ -209,7 +211,7 @@ internal sealed class TwitchClient : IDisposable
             if(access==null)throw new GrantRejected();
             try
             {
-                return await Request(url,json==null ? null : new StringContent(json,Encoding.UTF8,"application/json"),access,ct).ConfigureAwait(false);
+                return await Request(url,json==null ? null : new StringContent(json,Encoding.UTF8,"application/json"),access,ct,delete).ConfigureAwait(false);
             }
             catch(GrantRejected){ if(attempt!=0)throw; }
             if(await RestoreAsync(ct).ConfigureAwait(false)<=0)throw new GrantRejected();
@@ -356,7 +358,7 @@ internal sealed class TwitchClient : IDisposable
         }
     }
 
-    async Task Subscribe(string channelId,string sessionId,CancellationToken ct)
+    async Task<string> Subscribe(string channelId,string sessionId,CancellationToken ct)
     {
         var payload=new {
             type=TypeName, version="1",
@@ -368,6 +370,13 @@ internal sealed class TwitchClient : IDisposable
         object[] rows=Field(reply,"data") as object[];
         if(rows==null || rows.Length!=1 || Text(rows[0],"status")!="enabled")
             throw new SafeError("Twitch chat subscription was not enabled.");
+        string subscription=Text(rows[0],"id");
+        if(String.IsNullOrEmpty(subscription))throw new SafeError("Twitch did not return a chat subscription ID.");
+        return subscription;
+    }
+
+    Task Unsubscribe(string subscription,CancellationToken ct){
+        return HelixRequest(Helix+"eventsub/subscriptions?id="+Uri.EscapeDataString(subscription),null,ct,true);
     }
 
     internal async Task<Dictionary<string,ChatSummary.Stats>> GamesAsync(string[] names,CancellationToken ct){
@@ -409,19 +418,23 @@ internal sealed class TwitchClient : IDisposable
         return channels.TryGetValue(target,out login)?login:null;
     }
     // Keep the receive loop running during HTTP lookups and subscription creation.
-    public async Task<bool> AddChannelAsync(string name,CancellationToken token){
+    public async Task<bool> AddChannelAsync(string name,CancellationToken token,string oldest=null,Func<bool> stillViewed=null){
         if(!Regex.IsMatch(name??"",@"\A[a-z0-9_]{1,25}\z"))throw new SafeError("Enter a Twitch channel name.");
         using(var linked=CancellationTokenSource.CreateLinkedTokenSource(token,stop)){
             var ct=linked.Token;
             await additions.WaitAsync(ct).ConfigureAwait(false);
             try{
-                string sid;
+                string sid,oldId=null,oldSubscription=null;
                 Dictionary<string,string> routes;
                 lock(gate){
                     sid=liveSocket;routes=liveChannels;
                     if(sid==null || routes==null)throw new SafeError("Wait for Twitch to finish connecting.");
                     if(routes.ContainsValue(name))return false;
-                    if(routes.Count>=10)throw new SafeError("This session already has 10 channels.");
+                    if(routes.Count>=10){
+                        foreach(var pair in routes)if(pair.Value==oldest)oldId=pair.Key;
+                        if(oldId==null||!subscriptions.TryGetValue(oldId,out oldSubscription))
+                            throw new SafeError("This session already has 10 channels.");
+                    }
                 }
                 var reply=await HelixRequest(Helix+"users?login="+Uri.EscapeDataString(name),null,ct).ConfigureAwait(false);
                 var rows=Field(reply,"data") as object[];
@@ -433,10 +446,25 @@ internal sealed class TwitchClient : IDisposable
                     if(routes!=liveChannels||sid!=liveSocket)throw new SafeError("Twitch is reconnecting. Try adding again.");
                     if(routes.ContainsKey(channelId))return false;
                 }
-                await Subscribe(channelId,sid,ct).ConfigureAwait(false);
+                string fresh=await Subscribe(channelId,sid,ct).ConfigureAwait(false);
+                if(oldId!=null){
+                    // Subscribe first so a failed lookup or denied chat leaves the old list intact.
+                    Exception failure=null;
+                    try{
+                        if(stillViewed==null||!stillViewed())throw new SafeError("Stream changed. Keeping the saved channels.");
+                        await Unsubscribe(oldSubscription,ct).ConfigureAwait(false);
+                    }catch(Exception error){failure=error;}
+                    if(failure!=null){
+                        try{await Unsubscribe(fresh,ct).ConfigureAwait(false);}
+                        catch{expired=true;Dispose();}
+                        throw failure;
+                    }
+                }
                 lock(gate){
                     ct.ThrowIfCancellationRequested();
                     if(routes!=liveChannels)throw new SafeError("Session ended. Reconnect first.");
+                    if(oldId!=null){routes.Remove(oldId);subscriptions.Remove(oldId);}
+                    subscriptions[channelId]=fresh;
                     routes.Add(channelId,name);
                 }
                 return true;
@@ -486,7 +514,7 @@ internal sealed class TwitchClient : IDisposable
                         throw new SafeError("Twitch chat did not start.");
                     var seconds=Math.Max(10,Math.Min(600,Number(session,"keepalive_timeout_seconds",30)));
                     if(current==null){
-                        foreach(var channelId in channels.Keys)await Subscribe(channelId,sid,ct).ConfigureAwait(false);
+                        foreach(var channelId in channels.Keys)subscriptions[channelId]=await Subscribe(channelId,sid,ct).ConfigureAwait(false);
                     }
                     else CloseSocket(current);
                     current=pending;

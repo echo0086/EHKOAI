@@ -37,6 +37,14 @@ internal sealed class RecapPreferences {
         if(info==null||info.Length<15||info[14]!="1"||info[10]!=options.Code||!options.Titles||options.Paused)return "";
         return Regex.IsMatch(info[13]??"",@"\A[a-z0-9_]{1,25}\z")?info[13]:"";
     }
+    // Saved order is oldest first. Revisiting a stream never changes its place.
+    internal static string[] WithViewed(string[] saved,string viewed){
+        if(String.IsNullOrEmpty(viewed)||Array.IndexOf(saved,viewed)>=0)return saved;
+        var list=new List<string>(saved);
+        if(list.Count==10)list.RemoveAt(0);
+        list.Add(viewed);
+        return list.ToArray();
+    }
     readonly bool kick;
     string[] ParseNames(string text){return kick?KickClient.Channels(text):TwitchClient.Channels(text);}
     internal RecapPreferences(string folder,bool load=true,bool forKick=false){
@@ -159,7 +167,7 @@ partial class PanelApp {
         var automatic=new CheckBox{Content="Auto-add Twitch channels I view",IsChecked=prefs.AutoAdd,Foreground=Ink("#FFFFFF"),
             FontSize=15,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,4,0,6)};
         body.Children.Add(automatic);
-        label("While connected, viewing a stream in the foreground adds it to your saved recaps (up to 10). Enable public page titles. Turn off to stop new additions.",13,"#ACBED6");
+        label("Enable public page titles to add the stream in the foreground. At 10 channels, a new stream replaces the first saved channel.",13,"#ACBED6");
         var share=new CheckBox{Content="Use Twitch recaps for Discord status",Foreground=Ink("#FFFFFF"),
             FontSize=15,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,4,0,6)};
         body.Children.Add(share);
@@ -290,18 +298,29 @@ partial class PanelApp {
             int pending=0;
             foreach(var name in names)if(!samples.ContainsKey(name))pending++;
             if(pending==0){status.Text="Already listening to those channels.";return;}
-            if(samples.Count+pending>10){status.Text="Up to 10 channels can be connected at once.";return;}
+            var saved=TwitchClient.Channels(channel.Text);
+            string oldest=fromPage&&saved.Length==10&&samples.Count==10?saved[0]:null;
+            if(oldest==null&&samples.Count+pending>10){status.Text="Up to 10 channels can be connected at once.";return;}
             var token=session.Token;
             automatic.IsEnabled=add.IsEnabled=more.IsEnabled=false;
             status.Text="Adding channels…";
             try{
                 foreach(var name in names){
                     if(samples.ContainsKey(name))continue;
-                    bool added=await client.AddChannelAsync(name,token);
+                    bool added=await client.AddChannelAsync(name,token,oldest,
+                        ()=>RecapPreferences.Viewed(EhkoBridge.Read(),settings)==name);
                     if(current!=session)return;
                     if(!added)continue;
+                    if(oldest!=null){
+                        ChatSummary removed;
+                        if(samples.TryRemove(oldest,out removed))removed.Clear();
+                        games.Remove(oldest);turns.Remove(oldest);channelsCC.Items.Remove(oldest);
+                        if(feeds.ContainsKey(oldest)){feeds[oldest].Dispose();feeds.Remove(oldest);}
+                        if(voteChannel==oldest){voteChannel="";lastJoke.Text="";ratings.Visibility=lastJoke.Visibility=Visibility.Collapsed;}
+                    }
                     samples.GetOrAdd(name,n=>new ChatSummary());
-                    channel.Text=String.Join(", ",TwitchClient.Channels(channel.Text+","+name));
+                    saved=RecapPreferences.WithViewed(saved,name);
+                    channel.Text=String.Join(", ",saved);
                     nextGames=DateTime.MinValue;
                     prefs.Save(channel.Text,share.IsChecked==true,true);
                     update();
@@ -329,6 +348,7 @@ partial class PanelApp {
                 if(current!=session)return;
                 games.Clear();
                 foreach(var pair in results){
+                    if(!stats.ContainsKey(pair.Key))continue;
                     games[pair.Key]=EhkoRecap.SafeGame(pair.Value.game);
                     ChatSummary streamChat;
                     if(stats.TryGetValue(pair.Key,out streamChat))streamChat.Meta=pair.Value;
@@ -344,7 +364,6 @@ partial class PanelApp {
             if(automatic.IsChecked!=true||current==null||stats==null||extra.Visibility!=Visibility.Visible||!add.IsEnabled)return;
             string candidate=RecapPreferences.Viewed(EhkoBridge.Read(),settings);
             if(candidate==""||stats.ContainsKey(candidate))return;
-            if(stats.Count>=10){status.Text="Auto-add paused · 10 channels saved. Disconnect and remove a name to make room.";return;}
             if(lastCandidate==candidate && DateTime.UtcNow<retryAdd)return;
             lastCandidate=candidate;retryAdd=DateTime.UtcNow.AddMinutes(1);
             await join(new[]{candidate},true);
@@ -440,7 +459,7 @@ partial class PanelApp {
                         if(current!=session||names.Length==0)return;
                     }
                     status.Text="Joining Twitch…";timer.Start();update();
-                    await Task.Run(()=>twitch.ListenAsync(names,(name,text)=>{if(!ct.IsCancellationRequested)samples.GetOrAdd(name,n=>new ChatSummary()).Add(text);},
+                    await Task.Run(()=>twitch.ListenAsync(names,(name,text)=>{ChatSummary chat;if(!ct.IsCancellationRequested&&samples.TryGetValue(name,out chat))chat.Add(text);},
                         msg=>ui(()=>{
                             if(String.IsNullOrWhiteSpace(channel.Text))channel.Text=String.Join(", ",names);
                             failures=0;extra.Visibility=Visibility.Visible;
