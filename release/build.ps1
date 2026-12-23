@@ -23,9 +23,14 @@ if(Test-Path -LiteralPath $adapter){
     if((Get-FileHash -LiteralPath $adapter -Algorithm SHA256).Hash -ne '4A78EFFA0F778DCCCFEC45AFF88709F90BA5314550614220658CBF4E5704C76F'){throw 'Unexpected recap adapter'}
     $files+='EHKOAI-Recap.gguf'
 }
+$gameAdapter=Join-Path $base 'EHKOAI-Game.gguf'
+if(Test-Path -LiteralPath $gameAdapter){
+    if((Get-FileHash -LiteralPath $gameAdapter -Algorithm SHA256).Hash -ne 'D7B121721B0A45CFCB245EAC602A35F994A59277A6505A5605FE994278C449FB'){throw 'Unexpected game adapter'}
+    $files+='EHKOAI-Game.gguf'
+}
 $files+=@('Updater.cs','EHKOAI.exe','DesktopOptions.cs','TwitchClient.cs','ChatSummary.cs','Recap.cs','KickTab.cs')
 $appVersion=(Get-Item -LiteralPath (Join-Path $base 'EHKOAI.exe')).VersionInfo.FileVersion
-if($appVersion -ne '2.5.5.0'){throw "Expected EHKOAI 2.5.5.0, found $appVersion"}
+if($appVersion -ne '2.5.6.0'){throw "Expected EHKOAI 2.5.6.0, found $appVersion"}
 $files+=@(Get-ChildItem -LiteralPath $base -File | Where-Object {($_.Name -match '^Panel\.cs$|^EHKOAI\.exe\.config$|\.md$|^(LICENSE|NOTICE)') -and $_.Name -ne 'README.md' -and $_.Name -notmatch 'backup|settings|\.log$'} | ForEach-Object {$_.Name})
 foreach($folder in @('runtime','licenses')){
     $entries=@(Get-ChildItem -LiteralPath (Join-Path $base $folder) -Recurse -File | Where-Object {$_.Name -notmatch '(?i)backup|settings|\.log$|\.tmp$|\.bak$'})
@@ -97,7 +102,7 @@ if(!$Probe){
     $name=if($signedBuild){'EHKOAI-Setup-Signed.exe'}else{'EHKOAI-Setup-Unsigned.exe'}
     $publish=Join-Path $base $name
     $previous=Join-Path $run Previous-Setup.exe
-    if((Get-Item -LiteralPath $target).VersionInfo.FileVersion -ne '2.5.5.0'){throw 'Setup has the wrong version'}
+    if((Get-Item -LiteralPath $target).VersionInfo.FileVersion -ne '2.5.6.0'){throw 'Setup has the wrong version'}
     $expected=(Get-FileHash $target).Hash
     if([IO.File]::Exists($publish)){
         $old=Get-Item -LiteralPath $publish

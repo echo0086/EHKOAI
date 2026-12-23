@@ -48,7 +48,6 @@ foreach($name in "kick.pulse$PID","pulse$PID"){
         $received=$false;$script:nextRun=[datetime]::MinValue
         $null=Select-EhkoPhrase stream '' 11 -Clues pawn -Game Chess -DeliveryChannel $name
         if(!$received){throw 'Missing live prompt context'}
-        if(!(Get-StreamEventLine $p[1])){throw "template"}
         $feed.Update(11,"Chess","pawn",$false,$now,1,"ranked",85)
         if([EhkoRecap]::Pulse($name)){throw "private feed"}
     }finally{$feed.Dispose()}

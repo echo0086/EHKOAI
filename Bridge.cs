@@ -194,7 +194,7 @@ public sealed class EhkoRecap : IDisposable {
     }
     // Low five bits are topic, bits 5-7 and 16 hold mood, 8-9 style and 10-15 detail.
     public static int Code(int theme,int mood,int style){
-        return theme<0||theme>=Lines.Length||mood<0||mood>=MoodNames.Length||style<0||style>=3?-1:theme+32*(mood&7)+256*style+((mood&8)<<13);
+        return theme<0||theme>=Leads.Length||mood<0||mood>=MoodNames.Length||style<0||style>=3?-1:theme+32*(mood&7)+256*style+((mood&8)<<13);
     }
     static readonly string[] Details={
         "","Chat is timing the dodge.","Chat is debating parries.","Chat is calling for heals.",
@@ -237,78 +237,13 @@ public sealed class EhkoRecap : IDisposable {
         "Chat is checking forge heat.",
         "Chat is comparing blade angles."
     };
-    static readonly string[] ShortDetails={"",
-        "Dodge timing clinic.",
-        "Parry practice.",
-        "Heals, please.",
-        "Phase two watch.",
-        "One HP and a dream.",
-        "Weapon build workshop.",
-        "Skill tree planning.",
-        "Drop odds under review.",
-        "Record pace watch.",
-        "Split times under review.",
-        "Shortcut scouting.",
-        "Checkpoint hunt.",
-        "Ammo audit.",
-        "Flank watch.",
-        "Revive duty.",
-        "Rank ladder watch.",
-        "Patch notes court.",
-        "Clip requests incoming.",
-        "Mic check, volume up.",
-        "Volume down, please.",
-        "Muted mic alert.",
-        "Audio sync check.",
-        "Frame drop watch.",
-        "Name that tune.",
-        "Playlist hunt.",
-        "Calendar check.",
-        "One more try.",
-        "First timers checking in.",
-        "Raid welcome party.",
-        "Pet cam petition.",
-        "Hydration check.",
-        "Heat treatment talk.",
-        "Counting Damascus layers.",
-        "Farm automation lab.",
-        "Settings comparison.",
-        "Difficulty vote.",
-        "Name that game.",
-        "Price check.",
-        "Launch date watch.",
-        "Platform roll call.",
-        "Lobby invite hunt.",
-        "Stream stopwatch check.",
-        "VOD treasure hunt.",
-        "Channel point shopping.",
-        "Prediction payout watch.",
-        "Desk gear tour.",
-        "PC specs inspection.",
-        "Mod list scavenger hunt.",
-        "World seed hunt.",
-        "Fast travel planning.",
-        "Secret entrance search.",
-        "Bag space crisis.",
-        "Friendly fire review.",
-        "Spawn point debate.",
-        "Crafting recipe hunt.",
-        "Ending theories.",
-        "Speedrun rulebook check.",
-        "Farming route planning.",
-        "Weak spot hunt.",
-        "Boss pattern analysis.",
-        "Steel grade debate.",
-        "Forge thermometer check.",
-        "Blade bevel geometry."
-    };
     public static string Detail(int index){return index>0&&index<Details.Length?Details[index]:"";}
     public static int DetailedCode(int theme,int mood,int style,int detail){
         int code=Code(theme,mood,style);
         return code<0||detail<0||detail>=Details.Length?-1:code+1024*detail;
     }
     public static int MoodIndex(int code){return ((code>>5)&7)|((code>>13)&8);}
-    static bool ValidCode(int code){return code>=0 && code<131072 && MoodIndex(code)<MoodNames.Length && ((code>>10)&63)<Details.Length && (code&1023)<768 && (code&31)<Lines.Length;}
+    static bool ValidCode(int code){return code>=0 && code<131072 && MoodIndex(code)<MoodNames.Length && ((code>>10)&63)<Details.Length && (code&1023)<768 && (code&31)<Leads.Length;}
     // Only screened topics and the reaction code cross the local status bridge.
     public static string KickTopics(string channel,string[] view,int code,string hints,bool sharing,int mode,bool ai,string[] info){
         bool selected=view!=null&&view.Length>1&&view[1]==channel;
@@ -347,104 +282,22 @@ public sealed class EhkoRecap : IDisposable {
         "Chat holds its breath.","Cozy hours.","Chat is tilted.","Plot twist.","Chat is puzzled.",
         "Memory lane.","Chat is debating.","Chat is impressed.","Chat is waiting.","Chat has a new obsession."
     };
-    static readonly string[][] Beats={
-        new[]{"Chat has formed a committee.","The peanut gallery has the floor.","The council has convened.","Minutes will be taken.","The comments have commentary.","History awaits the group chat."},
-        new[]{"Indoor voices voted out.","Caps Lock just got promoted.","The crowd has achieved liftoff.","A quiet evening, allegedly.","Someone put fireworks in the keyboard.","The volume bar has surrendered."},
-        new[]{"Dignity lasted a record three seconds.","Chat needs a group inhaler.","Composure has fallen in battle.","A very serious broadcast, clearly.","The emotes are doing stand-up.","No straight face survived."},
-        new[]{"My chair has an edge again.","My pulse is speedrunning.","One blink could cost us everything.","Breathing postponed until further notice.","Who put the heartbeat on shuffle?","Even the pause button looks nervous."},
-        new[]{"Consider this my out-of-office reply.","Blanket equipped. Tea buff active.","The couch has claimed another hero.","Ambition will resume tomorrow.","Hot cocoa is carrying the team.","The realm can wait until after tea."},
-        new[]{"Chat would like a word with physics.","The salt shaker needs a refill.","A thousand keyboards cry out for justice.","Appeal filed with the fun department.","The vibes need a respawn.","The council demands a recount."},
-        new[]{"Morale is apparently a renewable resource.","Chat packed extra courage.","The cheering section refuses to yield.","An impressive turnout for team optimism.","Emotional support squad reporting in.","The comeback has a full orchestra."},
-        new[]{"Consensus has left the building.","Half confetti, half concern.","The jury has split into rival kingdoms.","Opinions remain impressively incompatible.","Chat put every emotion in the blender.","Two factions. One very loud keyboard."},
-        new[]{"That was absent from the agenda.","My eyebrows hit the ceiling.","The script has been overruled.","I had precisely zero of that on my bingo card.","My jaw needs a lift.","Reality just called an audible."},
-        new[]{"I missed a meeting.","My last brain cell is buffering.","The plot has escaped containment.","Instructions unclear.","My thoughts need subtitles.","Somebody summon the tutorial."},
-        new[]{"My knees remember this.","Loading a childhood save.","The old legends return.","I can hear dial-up again.","The pixels feel like home.","The archives are open."},
-        new[]{"Everyone brought a thesis.","Popcorn equipped.","Order in the court!","Democracy is taking a while.","The hot takes need oven mitts.","The factions have assembled."},
-        new[]{"Looked easy from my chair.","My talent just called in sick.","A standing ovation from the couch.","Casually rewriting the manual.","Someone teach my thumbs that.","The bar has left the atmosphere."},
-        new[]{"Time has filed for leave.","My snack needs a sequel.","A century passes.","My calendar just changed years.","Loading the loading screen.","The wait has gained a health bar."}
-    };
     public static string Context(int code){
         if(!ValidCode(code))return "";
         return "Live chat reaction: "+Lead(code)+" Mood: "+Mood(MoodIndex(code))+". Humor: "+Style((code>>8)&3)+".";
     }
-    public static string Compose(string channel,int mode,int code,int turn,string game,string joke){
-        return Compose(channel,mode,code,turn,game,joke,"");
-    }
-    public static string Compose(string channel,int mode,int code,int turn,string game,string joke,string topic){
-        if(!Valid(channel)||mode<0||mode>2||!ValidCode(code))return "";
-        int mood=MoodIndex(code),style=(code>>8)&3;
-        string beat=Beats[mood][style+3*(turn&1)];
-        if(mode==0)return !String.IsNullOrWhiteSpace(joke)&&joke.Length<=128?joke:beat;
-        game=SafeGame(game);
+    public static string Compose(string channel,int mode,int code,string game,string joke){
+        if(!Valid(channel)||mode<0||mode>2||!ValidCode(code)||String.IsNullOrWhiteSpace(joke)||joke.Length>128)return "";
+        if(mode==0)return joke;
         string prefix=mode==2?(channel.StartsWith("kick.")?channel.Substring(5):channel)+" | ":"";
-        int detail=(code>>10)&63;
-        string lead=(detail>0 ? Detail(detail) : Lines[code&31].Split('.')[0]+".")+" ";
-        bool named=!String.IsNullOrEmpty(topic)&&topic.Length<=32&&System.Text.RegularExpressions.Regex.IsMatch(topic,@"\A[a-zA-Z]+( [a-zA-Z]+){0,2}\z");
-        if(named){
-            // Keep the concrete chat cue even when the generated punchline is generic.
-            string subject=Char.ToUpperInvariant(topic[0])+topic.Substring(1);
-            if(detail>0 && lead.IndexOf(topic,StringComparison.OrdinalIgnoreCase)<0){
-                string both=subject+" — "+lead;
-                lead=both.Length<=60 ? both : subject+" — "+ShortDetails[detail]+" ";
-                if(lead.Length>60)lead=subject+" — ";
-            }else if(detail==0){
-                lead=subject+" — ";
-                if(!String.IsNullOrWhiteSpace(joke) && System.Text.RegularExpressions.Regex.IsMatch(joke,@"\b"+topic+@"\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-                    && prefix.Length+game.Length+3+joke.Length<=128)return prefix+(game==""?"":game+" | ")+joke;
-            }
-        }
-        // Preserve the full punchline. Compress the lead and game before falling back.
-        if(!String.IsNullOrWhiteSpace(joke)){
-            string compact=lead;
-            if(named){
-                compact=System.Text.RegularExpressions.Regex.IsMatch(joke,@"\b"+topic+@"\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-                    ? "" : Char.ToUpperInvariant(topic[0])+topic.Substring(1)+" — ";
-            }else if(detail>0)compact=ShortDetails[detail]+" ";
-            else compact=Leads[code&31]+" ";
-            int available=128-prefix.Length-joke.Length-(game==""?0:3);
-            if(lead.Length+game.Length>available && compact.Length<lead.Length)lead=compact;
-            int budget=available-lead.Length;
-            if(budget>=Math.Min(6,game.Length)){
-                string label=game.Length<=budget?game:game.Substring(0,budget-1).TrimEnd()+"…";
-                return prefix+(label==""?"":label+" | ")+lead+joke;
-            }
-        }
-        if(game!=""){
-            int room=128-prefix.Length-3-lead.Length-24;
-            if(named && !String.IsNullOrWhiteSpace(joke) && joke.Length>24 && room-(joke.Length-24)>=Math.Min(12,game.Length))room-=joke.Length-24;
-            if(game.Length>room)game=game.Substring(0,room-1).TrimEnd()+"…";
-            prefix+=game+" | ";
-        }
-        int space=128-prefix.Length-lead.Length;
-        if(!String.IsNullOrWhiteSpace(joke)&&joke.Length<=space)beat=joke;
-        if(beat.Length>space)beat=new[]{"Duly noted.","Caps lock wins.","I need air.","Breathe.","Tea time.","Send snacks.","We got this.","Opinions vary.","Wait, what?","Send help.","Good times.","Pass the popcorn.","Wow.","Still waiting."}[mood];
-        if(beat.Length>space)return prefix+lead.Trim();
-        return prefix+lead+beat;
+        game=SafeGame(game);
+        int room=128-prefix.Length-joke.Length;
+        if(room<0)return "";
+        if(game=="")return prefix+joke;
+        room-=3;
+        if(game.Length>room && room<6)return "";
+        return prefix+(game.Length<=room?game:game.Substring(0,room-1).TrimEnd()+"…")+" | "+joke;
     }
-    // Same order as ChatSummary.Labels.
-    static readonly string[] Lines={
-        "Chat is celebrating. The boss has left the building.",
-        "Chat wants another run. Sleep has filed an appeal.",
-        "Chat wants the song name. The music has stolen the show.",
-        "Chat is asking when the next stream starts.",
-        "Chat has become the audio engineering department.",
-        "Chat is reporting lag. Even the complaints are buffering.",
-        "Chat wants a replay. Someone clip that.",
-        "Chat is talking blacksmithing. Sparks are flying.",
-        "Chat is debating gear upgrades. The spreadsheet is open.",
-        "Chat is comparing strategies. Everyone is a coach.",
-        "Chat is talking loot. The drop rate is on trial.",
-        "Chat is dissecting the boss fight.",
-        "Chat is talking about one more run. Famous last words.",
-        "Chat is talking music. The soundtrack has fans.",
-        "Chat is cheering the streamer on. Another try!",
-        "Chat is laughing. Composure has left the stream.",
-        "Chat is cheering. Indoor voices are losing.",
-        "Chat is saying hello. Roll call is underway.",
-        "Stream requests are rolling in.",
-        "Chat is holding its breath.","Chat is settling in.","Chat is tilted.","Chat is surprised.","Chat is confused.","Chat is nostalgic.","Chat is debating.","Chat is impressed.","Chat is impatient.","Chat found a topic."
-    };
-
 }
 
 public sealed class EhkoSettings {

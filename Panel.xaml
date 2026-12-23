@@ -48,10 +48,8 @@
 </StackPanel>
 </Border>
 <Border Style="{StaticResource Card}" Margin="0,8,0,8" Padding="22,7">
-<UniformGrid Rows="1" Columns="4">
-<StackPanel><TextBlock Style="{StaticResource Note}">Session updates</TextBlock><TextBlock Name="Total" Style="{StaticResource Count}"/></StackPanel>
+<UniformGrid Rows="1" Columns="2">
 <StackPanel><TextBlock Style="{StaticResource Note}">AI phrases sent</TextBlock><TextBlock Name="Local" Foreground="#66E2D1" Style="{StaticResource Count}"/></StackPanel>
-<StackPanel><TextBlock Style="{StaticResource Note}">Library + recap</TextBlock><TextBlock Name="Library" Style="{StaticResource Count}"/></StackPanel>
 <StackPanel><TextBlock Style="{StaticResource Note}">AI phrases cached</TextBlock><TextBlock Name="Cached" Foreground="#B8AEFF" Style="{StaticResource Count}"/></StackPanel>
 </UniformGrid></Border>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1.08*"/></Grid.ColumnDefinitions>
@@ -69,11 +67,11 @@
 </StackPanel></Border>
 <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
 <Grid Margin="0,0,0,10"><TextBlock FontSize="18" FontWeight="SemiBold">Phrase settings</TextBlock><TextBlock Name="AIState" FontSize="12" Foreground="#74DFD7" HorizontalAlignment="Right"/></Grid>
-<Grid Margin="0,5,0,12"><CheckBox Name="AI" HorizontalAlignment="Right" AutomationProperties.Name="AI generation"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">AI generation</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Turn off to use library phrases only.</TextBlock></StackPanel></Grid>
+<Grid Margin="0,5,0,12"><CheckBox Name="AI" HorizontalAlignment="Right" AutomationProperties.Name="AI generation"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">AI generation</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Turn off to stop generating new Discord statuses.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,12"><CheckBox Name="Groq" HorizontalAlignment="Right" AutomationProperties.Name="Groq AI" ToolTip="Send screened topics to Groq. Turn off for local Qwen only. Your saved key stays encrypted."/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Groq AI</TextBlock><TextBlock Name="GroqHint" Style="{StaticResource Note}" Margin="0,3,0,0">Use Groq first and local Qwen at the free limit.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
-<Grid Margin="0,8"><CheckBox Name="Games" HorizontalAlignment="Right" AutomationProperties.Name="Pause AI during games"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Pause AI during games</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Use the library during recognized games or full-screen apps.</TextBlock></StackPanel></Grid>
+<Grid Margin="0,8"><CheckBox Name="Games" HorizontalAlignment="Right" AutomationProperties.Name="Pause AI during games"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Pause AI during games</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Pause new statuses during recognized games or full-screen apps.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,8,0,0"><CheckBox Name="Titles" HorizontalAlignment="Right" AutomationProperties.Name="Use public page titles"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Use public page titles</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Match public pages and look up fullscreen games.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1" Margin="0,8,0,0"/>

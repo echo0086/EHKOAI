@@ -40,5 +40,4 @@ foreach($name in "kick.early$PID","early$PID"){
         $batch=$null
     }finally{$feed.Dispose()}
 }
-if((Get-AiGraceRemaining $true $false 14 15) -ne 1 -or (Get-AiGraceRemaining $true $false 15 15) -ne 0){throw 'Extra wait'}
-'Passed stream preparation, pause, channel change, safe queue reuse and deadline'
+'Passed stream preparation, pause, channel change, safe queue reuse'

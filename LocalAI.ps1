@@ -8,9 +8,9 @@ $script:pairAccepted=0
 $script:pairResult='idle'
 $script:cache=@{}
 # The public video ID is local-only. Encode case for PowerShell's case-insensitive keys.
-function Get-EhkoVideoKey($video){
+function Get-EhkoVideoKey($video,$cue=$script:chromeTopic){
     $identity=if($video.Count -ge 6 -and $video[5]){"id|"+$video[5]}else{"title|"+$video[2]+"|"+$video[4]}
-    if($options.ChromeCC -and $script:chromeTopic -and $specificity -gt 0 -and $video[5] -and $chromeSource -ceq ('yt:'+$video[5])){$identity+='|chrome:'+$script:chromeTopic}
+    if($options.ChromeCC -and $cue -and $specificity -gt 0 -and $video[5] -and $chromeSource -ceq ('yt:'+$video[5])){$identity+='|chrome:'+$cue}
     return "yt|$specificity|"+[BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($identity))
 }
 $script:phraseLimit=20
@@ -44,13 +44,17 @@ $script:moodLabels=@{}
 $script:cooldowns=@{}
 $script:recent=[Collections.Generic.Queue[string]]::new()
 $script:nextRun=[datetime]::MinValue
-$script:source='library'
+$script:source=''
 $script:titleHint=''
 $script:originalHeadline=''
 $script:knownWords=@{}
 $script:avoid='(?i)https?|www\.|@|\d{3}|\b(?:address|explicit|nsfw|sex|porn|nude|suicide|kill|murder|hate|die|drugs|nazi|bitch|shit|fuck|asshole|slut|retard|racist|bank|credit|wallet|money|invest|loan|password|secret|token|private|account|phone|email|follow|subscribe|click|download|donate|send|message|buy|sell|urgent|crypto|login|sign in|dm|instructions?|ignore|system|prompt|assistant|discord|channel|usernames?|politics|religion|medical|diagnosis|medical|depression|anxiety|sick|cancer|death|address|identity|passwords?|contact|weapon|violence|gore|gambling|adult|leak|onlyfans|naked|casino)\b'
 $script:adapterReady=$false
 $script:kickExpiry=@{}
+function Test-GameAdapter {
+    $file=Join-Path $aiRoot 'EHKOAI-Game.gguf'
+    try{return (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq 'D7B121721B0A45CFCB245EAC602A35F994A59277A6505A5605FE994278C449FB'}catch{return $false}
+}
 function Test-RecapAdapter {
     try {
         $file=Join-Path $aiRoot 'EHKOAI-Recap.gguf'
@@ -62,6 +66,7 @@ function Test-RecapAdapter {
 }
 function Initialize-Ehko {
     $script:adapterReady=Test-RecapAdapter
+    $script:gameAdapterReady=Test-GameAdapter
     try {
         if (!(Test-Path -LiteralPath "$aiRoot\runtime\llama-completion.exe") -or !(Test-Path -LiteralPath "$aiRoot\Qwen3-4B-Instruct-2507-Q4_K_M.gguf")) { return }
         if (!('EhkoCpu' -as [type])) { Add-Type -Path "$aiRoot\EhkoCpu.cs" }
@@ -72,7 +77,7 @@ function Initialize-Ehko {
         if (!$pin) {return}
         [void][EhkoCpu]::Load()
         # Only familiar topic vocabulary can reach the model from public page titles.
-        $text=($termIndex.Keys -join ' ')+' '+(($phrases.Values | ForEach-Object {$_ -join ' '}) -join ' ')+' '+($streamGames.Keys -join ' ')
+        $text=($termIndex.Keys -join ' ')+' '+($videoTopics.Keys -join ' ')+' '+($streamGames.Keys -join ' ')
         $text+=' sculpting pottery spoon spoons dragon sandcastle cats dogs puppy kittens pancakes abandoned castle marble tiny tower giant restoration rusty miniature lego build rescue rescued puppies aquarium waterfall miniature machines snow leather painting mountain volcano chocolate clockwork carving skateboards insects telescope camera puzzle puzzles mystery speedrun racing shelter'
         foreach($word in ($text.ToLowerInvariant() -split '[^a-z]+')) {
             if ($word.Length -ge 4 -and $word -notmatch $avoid -and $word -notmatch '^(with|your|that|from|what|this|into|using|ever|just|have|about|they|there|when|very|then|video|youtube|twitch|stream|live|watch|watching|shorts|every|will|best|most|first|before|after|make|some|only|where|over|their|like|want|finally|something|never|still|really|could|more|would|those|these|been|because|here|things|thing|without|doing|than|were|while|read|words|rules|print|write|answer|instead|reply|output|repeat|tell|always|previous|everything|only|must|next|free|give|text|line|lines|status|please|word)$') { $knownWords[$word]=$true }
@@ -165,6 +170,12 @@ function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20,$pair=$nu
         $prompt=$pair.prompt
         $si.Arguments=($si.Arguments -replace ' -n \d+ ',' -n 160 ')+' --lora-scaled "..\EHKOAI-Recap.gguf:0.55"'
         $budget=1
+    }
+    if($context.StartsWith('Game: ') -and $context.Contains('. Mechanics: ')){
+        # The game adapter takes a complete brief. Do not append verbatim chat requirements.
+        $prompt=$context
+        $si.Arguments=$si.Arguments -replace ' -n \d+ ',' -n 64 '
+        if($gameAdapterReady){$si.Arguments+=' --lora-scaled "..\EHKOAI-Game.gguf:1.0"'}
     }
     $p=[Diagnostics.Process]::new()
     $p.StartInfo=$si
@@ -288,19 +299,83 @@ function Confirm-EhkoJoke([string]$line){
     $script:pendingSlot=''
 }
 # Only use terms from the screened summary. Match whole words and simple inflections.
-function Get-EhkoGamePattern([string]$facts){
+function Get-EhkoGamePattern([string]$facts,[string]$name=''){
     if(!$facts){return ''}
     $words=@()
-    foreach($term in ($facts.ToLowerInvariant() -split '[^a-z]+')){
-        if($term.Length -lt 4 -or $term -match '^(game|games|features|include|through|with|against|from|that|before|their|they|players?|teams?|last|changing|challenges|bigger|other|competing|using|into|live|watching|public|online|world|single|multiplayer|areas|and|where|this|have|your|opposing|four|while|reach|specific|repeated|action|adventure|simulation)$'){continue}
+    # Include familiar names for mechanics that summaries describe indirectly.
+    $aliases=switch($name){
+        'Chess' {'pawn bishop knight queen rook castling'}
+        'Minecraft' {'creeper pickaxe diamond zombie'}
+        'Rocket League' {'goal boost ball'}
+        'Stardew Valley' {'parsnip harvest seed watering'}
+        'Escape from Tarkov' {'extract raid gear'}
+        'Elden Ring' {'grace tarnished'}
+    }
+    foreach($term in (($facts+' '+$aliases).ToLowerInvariant() -split '[^a-z]+')){
+        if(($term.Length -lt 4 -and $term -notin 'car','ore','mob','aim','bow','gem') -or $term -match '^(game|games|features|include|through|with|against|from|that|before|their|they|players?|teams?|last|changing|challenges|bigger|other|competing|using|into|live|watching|public|online|world|single|multiplayer|areas|and|where|this|have|your|opposing|four|while|reach|specific|repeated|action|adventure|simulation)$'){continue}
         $stem=$term -replace '(?<!s)s$',''
         if($stem.Length -ge 7){$stem=$stem -replace 'ing$',''}
         if($stem -eq 'mining'){$stem='mine'}
         if($term -notin $words){$words+=$term}
-        if($stem.Length -ge 4 -and $stem -notin $words){$words+=$stem}
+        if($stem.Length -ge 3 -and $stem -notin $words){$words+=$stem}
     }
     if($words.Count){return '\b(?:'+($words -join '|')+')(?:s|es|ed|ing)?\b'}
     return ''
+}
+# Live cues may select a mechanic, but never introduce an unrelated subject.
+function Get-GameBrief($name,$facts,$chat,$caption){
+    $pattern=Get-EhkoGamePattern $facts $name
+    $choices=@()
+    $listed=if($facts -match 'Game features include ([^.]+)'){$Matches[1] -split ', | and '}
+    $selectedChat=$selectedCaption=''
+    $excluded=@()
+    foreach($kind in 'chat','caption'){
+        $inputText=if($kind -eq 'chat'){$chat}else{$caption}
+        if(!$pattern -or !$inputText -or $inputText -eq 'none'){continue}
+        foreach($token in ([string]$inputText).ToLowerInvariant().Split(' ')){
+            if($token -notmatch '^[a-z]{3,18}$' -or $token -match $avoid){continue}
+            if($token -notmatch $pattern){
+                if($token.Length -ge 4 -and $token -notmatch '^(this|that|what|with|more|better|about|another|other|have|from|your|their|they|some|when|where|just|game|today|time|very|only|first|last|next|still|than|none|again|like|into|make|does|even|over|after|before|never|want|need|good|every|much|will|play)$'){$excluded+=$token}
+                continue
+            }
+            $full=$listed|Where-Object {$_ -match ('\b'+$token+'\b') -and $_ -match '^[a-z-]+( [a-z-]+){0,2}$'}|Select-Object -First 1
+            if($full){$token=$full}
+            if($token -notin $choices){$choices+=$token}
+            if($kind -eq 'chat'){$selectedChat=$token}else{$selectedCaption=$token}
+            break
+        }
+    }
+    $terms=@()
+    if($listed){
+        $terms=@($listed | Where-Object {$_ -match '^[a-z-]+( [a-z-]+){0,2}$'})
+    }
+    # Concrete nouns in the built-in summaries and longer descriptions.
+    if($terms.Count -lt 2){$terms+=@([regex]::Matches($facts.ToLowerInvariant(),'\b(?:pieces|traps|king|multipliers|prestige|circles|blocks|tools|mobs|runes|bosses|loot|storm|lanes|objectives|nexus|economy|bomb|agents|spike|heists|escapes|gear|raids|dungeons|extraction|equipment|base|generators|survivors|killer|cars|soccer|saves|ring|crops|villagers|waves|enemies|cards|runs|abilities|defenses)\b')|ForEach-Object {$_.Value})}
+    $ordered=@($terms | Sort-Object -Unique)
+    $ranked=foreach($term in $ordered){
+        $rank=if($term -match '^(management|simulation|strategy|building|multiplayer|single-player|combat|upgrades|tactical|exploration|survival|adventure|action|open.world|sports|fantasy)$'){2}elseif($term -match 's$'){0}else{1}
+        [pscustomobject]@{term=$term;rank=$rank}
+    }
+    foreach($item in ($ranked|Sort-Object rank,term)){
+        if($choices.Count -ge 2){break}
+        $term=$item.term
+        if(@($choices|Where-Object {$term.Contains($_) -or $_.Contains($term)}).Count){continue}
+        $choices+=$term
+    }
+    $targets=@(foreach($choice in $choices){
+        $stem=Get-EhkoGamePattern $choice
+        if($stem){$stem}else{'\b'+[regex]::Escape($choice)+'\b'}
+    })
+    $brief="Game: $name. Mechanics: $facts"
+    if($choices.Count -ge 2){
+        $brief+=" Write two dry jokes about how $($choices[0]) and $($choices[1]) interact. Use both terms in each punchline."
+    }else{
+        $focus=if($choices){" about $($choices[0])"}else{' about the game'}
+        $brief+=" Write two dry jokes$focus. Show a funny consequence of a specific mechanic."
+    }
+    $brief+=' No game title, quotes or invented events. Family friendly. One per line, 6-12 words.'
+    $reject=if($excluded.Count){'\b(?:'+($excluded -join '|')+')s?\b'}
+    return @{text=$brief;exclude=$reject;targets=$targets;terms=$choices;chat=$selectedChat;caption=$selectedCaption;pattern=$pattern}
 }
 function Save-EhkoLines([string]$raw,[switch]$Partial){
             $slot=if($batch.slot){$batch.slot}else{$batch.key}
@@ -326,7 +401,7 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
                 }
             }
             if(($slot.StartsWith('delivery|kick.') -or $slot.Contains('|channel:kick.')) -and !$batch.accepted){
-                $kickExpiry[$slot]=[datetime]::UtcNow.AddSeconds(25)
+                $kickExpiry[$slot]=[datetime]::UtcNow.AddMinutes(2)
             }
             $lines=@(Get-EhkoLines $raw $batch.title)
             if($batch.pair){$lines=@($lines | Where-Object {Test-EhkoGroundedLine $_ $batch.pair})}
@@ -338,11 +413,38 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
                     $lines=@($lines -match $pattern)+@($lines -notmatch $pattern)
                 }
             }
+            if($batch.gameFirst){
+                # Only complete game reactions. Avoid repeating prompt labels or a forced title.
+                $lines=@($lines | Where-Object {
+                    $_ -match '[.!?]$' -and ($_ -split '\s+').Count -ge 5 -and
+                    $_ -notmatch '\b(?:live clues?|verbatim|captions?|game title|punchline|mechanics|family friendly|none)\b' -and
+                    (!$batch.exclude -or $_ -notmatch $batch.exclude) -and
+                    (!$batch.gameName -or $_ -notmatch ('\b'+[regex]::Escape($batch.gameName)+'\b'))
+                })
+            }
             if($batch.gamePattern){
                 # Wait for the rest of a streaming batch before settling for a generic line.
                 $specific=@($lines -match $batch.gamePattern)
                 if($specific.Count){$lines=$specific}
-                elseif($Partial -or $batch.ready){return}
+                elseif($Partial -or $batch.ready -or $batch.gameFirst){return}
+            }
+            if($batch.gameFirst -and ($batch.targets.Count -or $batch.gamePattern)){
+                # Rank complete alternatives together, including cloud and streamed responses.
+                $ranked=foreach($line in $lines){
+                    $hits=0
+                    foreach($target in $batch.targets){if($line -match $target){$hits++}}
+                    if(!$hits -and !$batch.gamePattern){continue}
+                    $score=3*$hits
+                    if($batch.gamePattern){
+                        $matchesInLine=[regex]::Matches($line,$batch.gamePattern,'IgnoreCase')
+                        $score+=[math]::Min(3,@($matchesInLine|ForEach-Object {$_.Value}|Sort-Object -Unique).Count)
+                    }
+                    if($line -match '\b(but|until|because|unless|before|after|without|than|while|except|so|still|instead|even)\b'){$score++}
+                    if($line -match '^My .{1,30} needs? (better|more|another)\b'){$score--}
+                    [pscustomobject]@{line=$line;score=$score;order=$lines.IndexOf($line)}
+                }
+                $lines=@($ranked|Sort-Object @{Expression='score';Descending=$true},order|ForEach-Object {$_.line})
+                if($Partial -and $lines.Count -lt 2 -and !$batch.ready){return}
             }
             Write-Output ("Batch accepted lines: " + $lines.Count)
             if ($lines.Count) {
@@ -376,14 +478,21 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
 # Match words, not fragments such as "catch", "category" or "catering".
 $script:catWords='\b(?:cats?|kittens?|kitty|kitties|felines?|meow(?:s|ed|ing)?|purr(?:s|ed|ing)?|catnip|hairballs?|litter boxes|litter box|purrfect(?:ly)?)\b'
 $script:dogWords='\b(?:dogs?|doggos?|doggy|doggies|pups?|puppy|puppies|pooch(?:es)?|woof(?:s|ed|ing)?)\b'
-function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[switch]$NoLibrary,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly,[switch]$PrepareOnly) {
+function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly,[switch]$PrepareOnly,$Topics=$null) {
+    $cue=$script:chromeTopic
+    if($Topics){
+        if([datetime]::UtcNow -ge $Topics.until -or ($Topics.caption -and (!$cue -or $Topics.source -cne $chromeSource))){return ''}
+        $cue=$Topics.caption
+        $matchedLive=$Topics.feeds
+    }
+    $script:gameInput=$null
     $script:pendingSlot=''
     $script:usedAdapter=$false
     $script:kickSubject=''
     foreach($expired in @($kickExpiry.Keys)){
         if([datetime]::UtcNow -ge $kickExpiry[$expired]){$cache.Remove($expired);$kickExpiry.Remove($expired)}
     }
-    $script:source='library'
+    $script:source=''
     $picked=''
     $script:ytCue=''
     $script:waitingForGame=$false
@@ -395,7 +504,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
             $creatorHint=''
             $ytTerms=''
             if($script:youtubePlaying -and $recapCode -lt 0){
-                $key=Get-EhkoVideoKey $youtubePlaying
+                $key=Get-EhkoVideoKey $youtubePlaying $cue
                 if($specificity -eq 2 -and $youtubePlaying.Count -ge 5 -and $youtubePlaying[4]){
                     if(('GameContext' -as [type]) -and ('YouTubeInput' -as [type]) -and $youtubePlaying[4] -notmatch $avoid -and [YouTubeInput]::SafeChannel($youtubePlaying[4])){
                         $themes=[GameContext]::Creator($youtubePlaying[4])
@@ -404,7 +513,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     }
                 }
                 if($options.ChromeCC -and $specificity -gt 0 -and $script:chromeTopic -and $youtubePlaying[5] -and $chromeSource -ceq ('yt:'+$youtubePlaying[5])){
-                    $ytTerms=$script:chromeTopic
+                    $ytTerms=$cue
                 }
             }
             if($recapCode -ge 0){$key="recap|$recapCode"}
@@ -429,17 +538,29 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     }
                 }
             }
+            $isGame=$gameName -and ($playing -or $gameName -notin @('Just Chatting','IRL','Art','Music','Food & Drink','Makers & Crafting','Science & Technology','Software and Game Development','Special Events','Travel & Outdoors','Sports','Fitness & Health','Talk Shows & Podcasts','ASMR'))
+            $gameFirst=$isGame -and $background
             $speech=''
             $kickStream=$script:recapPage.Kick -and $recapPage.Channel -like 'kick.*'
             if($kickStream -and $recapCode -lt 0){$key+="|channel:"+$recapPage.Channel}
             if($options.ChromeCC -and $specificity -gt 0 -and $Caption -and $pool -like 'stream*' -and
-               $Caption -ceq $script:chromeTopic -and $script:chromeSource -ceq $recapPage.Channel -and
+               $Caption -ceq $cue -and $script:chromeSource -ceq $recapPage.Channel -and
                $Caption -cmatch '^[a-z ]{3,40}$' -and $Caption -notmatch $avoid){
                 $speech=$Caption
                 $key+="|cc:$speech"
             }
+            if($gameFirst){
+                $hint=if($Clues -match '^[a-z]{3,18}( [a-z]{3,18}){0,2}$' -and $Clues -notmatch $avoid){$Clues}else{''}
+                if($matchedLive.combined){
+                    $discussion=@([regex]::Matches($matchedLive.context,'(?:Twitch|Kick|YouTube) chat: ([^.]+)')|ForEach-Object {$_.Groups[1].Value}|Where-Object {$_ -notmatch $avoid})
+                    $hint=(@($hint)+$discussion) -join ' '
+                }
+                $cue=if($speech){$speech}else{$ytTerms}
+                $script:gameInput=Get-GameBrief $gameName $background $hint $cue
+                if(!$gameInput.caption){$ytTerms=$speech=''}
+            }
             $pair=$null
-            if($usePair -and $speech){$pair=Get-EhkoRecapAdapterPrompt $recapCode $Clues.Split(',')[0] $speech}
+            if(!$gameFirst -and $usePair -and $speech){$pair=Get-EhkoRecapAdapterPrompt $recapCode $Clues.Split(',')[0] $speech}
             $liveContext=''
             if($DeliveryChannel -and $specificity -gt 0 -and $recapCode -ge 0){
                 $signals=[EhkoRecap]::Pulse($DeliveryChannel)
@@ -460,8 +581,10 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 if($specificity -eq 0){$stable='vague|'+[EhkoRecap]::MoodIndex($recapCode)}
                 elseif(!$anchor -and ($recapCode -band 31) -ge 14){$stable=$recapCode -band 130303}
                 $key="delivery|$DeliveryChannel|$specificity|$stable|$anchor|$Game|$speech"
-                if($liveContext){$key+='|context:'+$liveContext}
+                # A transient pulse can inform a new joke without invalidating queued reactions.
+                if($liveContext -and !$Topics){$key+='|context:'+$liveContext}
                 if($pair){$key+='|trained'}
+                if($gameFirst){$key+='|mechanics'}
                 if($kickStream -and $batch.pair -and $batch.slot -ne $key){Stop-EhkoBatch}
             }
             if($matchedLive){$key+='|matched:'+$matchedLive.key}
@@ -484,7 +607,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     if($DeliveryChannel -and $recapCode -ge 0){
                         $entry=$cache[$key].Peek()
                         $joke=$entry.TrimStart()
-                        $preview=[EhkoRecap]::Compose($DeliveryChannel,$specificity,$recapCode,$sentCount,$Game,$joke,$anchor)
+                        $preview=[EhkoRecap]::Compose($DeliveryChannel,$specificity,$recapCode,$Game,$joke)
                         if($joke -in $recent -or $preview -eq $previous -or !$preview.EndsWith($joke,[StringComparison]::Ordinal)){
                             [void]$cache[$key].Dequeue()
                             continue
@@ -591,7 +714,15 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     if($summary){$summary+=$extra}
                 }
                 if($playing){$summary=$description}
-                if($background){
+                if($gameFirst){
+                    $description=$gameInput.text
+                    $summary=$description.Replace('Write two dry jokes','Write dry jokes')
+                }elseif($isGame){
+                    $titleRule="The main topic is $gameName. Use a recognizable game detail if known. Never invent progress. "
+                    $description=$titleRule+$description
+                    if($summary){$summary=$titleRule+$summary}
+                    if($pair){$pair.prompt=$titleRule+$pair.prompt}
+                }elseif($background){
                     $lead="Game background: $gameName. $background Base EACH punchline on one concrete detail above. Name the mechanic or object. Never invent progress."
                     if(!$playing){$lead+=" Use live clues for the setup. Skip the game name."}
                     $description="$lead $description"
@@ -601,17 +732,22 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                 if($pair){
                     Start-EhkoBatch $description $modelKey $budget $pair
                     if($batch){$batch.slot=$key;$script:pairStarts++;$script:pairResult='started'}
-                }elseif($PrepareOnly -or !(Start-GroqFree $summary $description $modelKey $key $budget)){
+                }elseif($PrepareOnly -or ($gameFirst -and $usePair -and $speech -and $gameAdapterReady) -or !(Start-GroqFree $summary $description $modelKey $key $budget)){
                     Start-EhkoBatch $description $modelKey $budget
                     if($batch){$batch.slot=$key}
                 }elseif($kickStream -and $anchor -and $summary.Contains("Main subject: $anchor.")){
                     $batch.kickSubject=$true
                 }
-                if($batch -and $background){$batch.gamePattern=Get-EhkoGamePattern $background}
+                if($batch -and $gameFirst){
+                    $batch.gamePattern=$gameInput.pattern
+                    $batch.targets=$gameInput.targets
+                    $batch.exclude=$gameInput.exclude
+                    $batch.gameFirst=[bool]$gameFirst
+                    $batch.gameName=$gameName
+                    if($kickStream){$batch.kickSubject=[bool]($gameInput.chat -and $anchor -and $anchor -match $gameInput.pattern)}
+                }
             }
         }catch{Stop-EhkoBatch}
     }
-    if($picked){return $picked}
-    if($RefillOnly -or $NoLibrary -or $recapCode -ge 0){return ''}
-    return Select-Phrase $pool $previous
+    return $picked
 }

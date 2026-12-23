@@ -19,10 +19,10 @@ function Test-EhkoPause {return $false}
 $script:aiReady=$true;$script:specificity=2
 $script:fullscreenGame=@{Name=$r[0];Summary=$r[1];Pid=123}
 $script:spotTopic=$r[0];$script:originalHeadline='PRIVATE_MARKER'
-$null=Select-EhkoPhrase play '' -NoLibrary
+$null=Select-EhkoPhrase play ''
 foreach($s in $cloudText,$localText){if(!$s -or $s -notmatch 'Test Farm' -or $s -notmatch 'fishing' -or $s -match 'PRIVATE'){throw 'Prompt'}}
 if($testKey -notlike '*|playing:Test Farm'){throw 'Queue isolation'}
 $specificity=0;$spotTopic='';$script:nextRun=[datetime]::MinValue
-$null=Select-EhkoPhrase play '' -NoLibrary
+$null=Select-EhkoPhrase play ''
 if("$cloudText $localText" -match 'Test Farm|fishing'){throw 'Vague'}
 'Passed Steam, Wiki, content screening, queue isolation, local and cloud prompts, vague mode'

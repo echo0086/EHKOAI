@@ -1,6 +1,6 @@
 # EHKOAI for Discord
 
-EHKOAI turns what you play or watch into a Discord activity. It runs on Windows and writes reactions using local AI or built-in phrases.
+EHKOAI turns what you play or watch into a Discord activity. It runs on Windows and writes reactions using local AI or optional Groq.
 
 **[Download for Windows x64](https://github.com/echo0086/EHKOAI/releases/latest/download/EHKOAI-Setup.exe)** · [Release notes and checksums](https://github.com/echo0086/EHKOAI/releases/latest) · [Website](https://www.manicformania.com/)
 

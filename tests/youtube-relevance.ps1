@@ -13,14 +13,14 @@ foreach($mode in 0,1,2){
     $script:batch=@{slot=$key;key=$key;cloud=($mode -eq 2);title=''}
     Save-EhkoLines "$catLine`n$good`n"
     $script:batch=$null
-    $result=Select-EhkoPhrase 'video' '' -NoLibrary
+    $result=Select-EhkoPhrase 'video' ''
     if($result -cne $good -or $cache[$key].Count -ne 1){throw "Unrelated joke or lost valid line in mode $mode"}
 }
 function Test-QueuedJoke([string]$line,[bool]$allow){
     $key=Get-EhkoVideoKey $youtubePlaying
     $cache[$key]=[Collections.Generic.Queue[string]]::new()
     $cache[$key].Enqueue($line)
-    $result=Select-EhkoPhrase 'video' '' -NoLibrary
+    $result=Select-EhkoPhrase 'video' ''
     if([bool]$result -ne $allow){throw "Unexpected decision for $line"}
 }
 Test-QueuedJoke 'The kitten is purring again.' $false
@@ -43,7 +43,4 @@ $script:chromeSource='yt:other'
 Test-QueuedJoke $catLine $false
 $script:chromeSource='yt:Abcdefghijk'
 Test-QueuedJoke $catLine $true
-foreach($poolName in $phrases.Keys){
-    if($phrases[$poolName] -match '\bcat(s)?\b'){throw "Cat fallback in $poolName"}
-}
-'YouTube relevance, changing captions, opt-in, word boundaries and library checks passed'
+'YouTube relevance, changing captions, opt-in and word boundaries passed'

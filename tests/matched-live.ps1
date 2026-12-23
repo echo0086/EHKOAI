@@ -30,7 +30,7 @@ try{
     function Test-EhkoPause {return $false}
     function Start-GroqFree($summary,$context,$modelKey,$slot){$script:cloud=$summary;$script:localText=$context;$script:slot=$slot;return $true}
     $aiReady=$true;$nextRun=[datetime]::MinValue
-    $null=Select-EhkoPhrase stream '' -NoLibrary
+    $null=Select-EhkoPhrase stream ''
     foreach($prompt in $cloud,$localText){if($prompt -notlike '*Chess*opening*knight*checkmate*'){throw "merged prompt missing"}}
     $ki.Update(11,'Poker','knight',$true)
     if((Get-MatchedLive $v '').game){throw 'game conflict'}

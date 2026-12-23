@@ -35,7 +35,7 @@ function Sync-EhkoSettings {
     try {
         $new=[EhkoSettings]::Load()
         $changed=$new.Code -ne $options.Code -or $badSettings
-        if($changed){$script:roll=$null}
+        if($changed){$script:roll=$null;$script:topicWindow=$null}
         if ($changed -and $aiModuleLoaded) {
             Stop-EhkoBatch
             if($new.Groq -ne $options.Groq){$script:groqState=''}
@@ -85,9 +85,6 @@ function Publish-EhkoState {
         $mode=if(!$options.AI){'Off'}elseif(!$aiReady){'Unavailable'}elseif($options.Paused -or $badSettings){'Paused'}elseif($gameBlocked){'Game pause'}elseif($batch.cloud){'Groq generating'}elseif($batch){'Generating'}elseif(!$options.Groq){'Local only'}elseif($groqState){$groqState}else{'Ready'}
         $state=if($badSettings){'Settings error'}elseif($options.Paused){'Paused'}else{$engineState}
         if($mode -eq 'Local quota'){$mode='Local (Groq limit)'}
-        if($state -like 'Waiting for AI *' -and $script:grace -and $script:waitLimit){
-            $state='Waiting for AI '+[int][Math]::Max(0.0,[Math]::Ceiling($script:waitLimit-$script:grace.Elapsed.TotalSeconds))+'s'
-        }
         $queued=0
         if($aiReady){foreach($q in $cache.Values){$queued+=$q.Count}}
         # Local dashboard selection is independent of the last Discord confirmation.
@@ -118,22 +115,16 @@ function Start-StreamPreparation {
     $active=Resolve-EhkoPool $active
     Sync-MatchedLive
     $code=[EhkoRecap]::Read($channel)
-    $subject=$cc=''
-    if($specificity -gt 0){
-        $script:spotTopic=$twitchGame
-        if($code -ge 0){
-            $first=[EhkoRecap]::Hints($channel,$code).Split(',')[0]
-            if($first -and $first -notmatch $avoid){$subject=$first}
-        }
-        if($options.ChromeCC){
-            Sync-ChromeTopic
-            $cc=$chromeTopic
-        }
-    }
+    if($specificity -gt 0){$script:spotTopic=$twitchGame}
+    Sync-ChromeTopic
+    $topics=Get-GenerationTopics $code
+    $code=$topics.code
+    $subject=$topics.subject
+    $cc=$topics.caption
     if($code -ge 0){
-        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly stream $last $code -Clues $subject -Game $twitchGame -Caption $cc -DeliveryChannel $channel
+        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly stream $last $code -Clues $subject -Game $twitchGame -Caption $cc -Topics $topics -DeliveryChannel $channel
     }else{
-        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly $active $last -NoLibrary -Game $twitchGame -Caption $cc
+        $null=Select-EhkoPhrase -PrepareOnly -RefillOnly $active $last -Game $twitchGame -Caption $cc -Topics $topics
     }
 }
 function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivity) {
@@ -151,9 +142,9 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivi
         if($WatchActivity -and $sharedPage -and $specificity -gt 0 -and [datetime]::UtcNow -ge $eventCheck){
             $eventCheck=[datetime]::UtcNow.AddSeconds(3)
             $pulse=[EhkoRecap]::Pulse($sharedPage.Channel)
-            if(Test-StreamEvent $pulse $lastSeen $script:lastEventSent ([datetime]::UtcNow.Ticks)){
-                $script:eventChannel=$sharedPage.Channel
-                $script:eventStamp=$pulse[0]
+            if(Test-StreamEvent $pulse $lastSeen $script:lastEventWake ([datetime]::UtcNow.Ticks)){
+                # Wake generation early. The AI reads the current pulse after verification.
+                $script:lastEventWake=[datetime]::UtcNow.Ticks
                 return
             }
         }
@@ -164,6 +155,7 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivi
             Update-ActivityTimeout (Test-EligibleActivity $current)
             $nextCheck=[datetime]::UtcNow.AddSeconds(10)
         }
+        if($WakeOnAI -and $script:emptySince){Update-ActivityTimeout $false}
         if($rotate -and $roll -and [datetime]::UtcNow -lt $until -and [datetime]::UtcNow -ge $roll.next){
             Step-StatusPages
             $heartbeat=[datetime]::MinValue

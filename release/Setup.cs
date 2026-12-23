@@ -11,8 +11,8 @@ using System.Threading;
 [assembly: AssemblyTitle("EHKOAI Setup")]
 [assembly: AssemblyDescription("Per-user setup for EHKOAI")]
 [assembly: AssemblyProduct("EHKOAI")]
-[assembly: AssemblyVersion("2.5.5.0")]
-[assembly: AssemblyFileVersion("2.5.5.0")]
+[assembly: AssemblyVersion("2.5.6.0")]
+[assembly: AssemblyFileVersion("2.5.6.0")]
 internal sealed class Entry {
     internal string Name, Hash;
     internal long Size;
@@ -258,7 +258,7 @@ internal sealed class InstallerForm:Form {
         // Pinned to the verified Microsoft Corporation Authenticode-signed 14.44.35211.0 package.
         const string expected="CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B";
         if(Setup.HasCppRuntime())return;
-        if(MessageBox.Show(this,"Local AI needs Microsoft Visual C++ x64. Download and open Microsoft's installer? It may ask for administrator approval. Choose No to use the built-in phrases offline.","Optional local AI prerequisite",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(MessageBox.Show(this,"Local AI needs Microsoft Visual C++ x64. Download and open Microsoft's installer? It may ask for administrator approval.","Optional local AI prerequisite",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         string temp=Path.Combine(Path.GetTempPath(),"EHKOAI-"+Guid.NewGuid().ToString("N"));
         string file=Path.Combine(temp,"vc_redist.x64.exe");
         try {
@@ -289,9 +289,9 @@ internal sealed class InstallerForm:Form {
                 info.WorkingDirectory=temp;info.UseShellExecute=true;
                 using(var p=System.Diagnostics.Process.Start(info)){p.WaitForExit();}
             }
-            if(!Setup.HasCppRuntime())MessageBox.Show(this,"Built-in phrases remain available. To enable local AI later, install the Visual C++ x64 runtime from Microsoft.","EHKOAI");
+            if(!Setup.HasCppRuntime())MessageBox.Show(this,"To enable local AI later, install the Visual C++ x64 runtime from Microsoft.","EHKOAI");
         } catch {
-            if(MessageBox.Show(this,"Setup could not download, verify or open the expected Microsoft package. Open Microsoft's official download page in your browser instead? You can still use the built-in library offline.","Optional local AI prerequisite",MessageBoxButtons.YesNo)==DialogResult.Yes){
+            if(MessageBox.Show(this,"Setup could not download, verify or open the expected Microsoft package. Open Microsoft's official download page in your browser instead?","Optional local AI prerequisite",MessageBoxButtons.YesNo)==DialogResult.Yes){
                 try{System.Diagnostics.Process.Start("https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist");}catch{MessageBox.Show(this,url,"Microsoft Visual C++ x64 download");}
             }
         } finally {

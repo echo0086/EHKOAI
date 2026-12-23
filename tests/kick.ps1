@@ -43,12 +43,12 @@ try{
         $specificity=$level;$script:nextRun=[datetime]::MinValue;$cooldowns.Clear()
         $null=Get-KickPool $v
         $script:testCloud=$script:testLocal=$script:testSlot=''
-        $null=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $chromeTopic -DeliveryChannel $k -NoLibrary
+        $null=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $chromeTopic -DeliveryChannel $k
         if([bool]$batch.kickSubject -ne ($level -gt 0)){throw 'Groq subject attribution'}
         if($level -eq 2){
             $line='Checkmate arrived before my coffee got cold.'
             Save-EhkoLines ("Joke 1: "+$line+[Environment]::NewLine)
-            $picked=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $chromeTopic -DeliveryChannel $k -NoLibrary
+            $picked=Select-EhkoPhrase 'stream' '' 11 -Clues 'checkmate' -Game 'Chess' -Caption $chromeTopic -DeliveryChannel $k
             if($picked -cne $line -or $script:kickSubject -cne 'checkmate'){throw 'cached subject attribution'}
             Confirm-EhkoJoke $picked
             if($cache[$testSlot].Count){throw 'marked joke was not removed'}
@@ -61,7 +61,7 @@ try{
         if($level -gt 0 -and (!$testCloud.Contains('checkmate') -or !$testCloud.Contains('Chess'))){throw 'chat or game missing'}
     }
     foreach($mode in 0,1,2){
-        $line=[EhkoRecap]::Compose($k,$mode,11,0,'Chess','The rook filed a complaint.','checkmate')
+        $line=[EhkoRecap]::Compose($k,$mode,11,'Chess','The rook filed a complaint.')
         if(!$line -or $line.Length -gt 128 -or $line.Contains('kick.') -or $line.Contains($t) -ne ($mode -eq 2)){throw 'specificity'}
     }
     $view.Publish('primary','other-name',$true,-1,-1)
