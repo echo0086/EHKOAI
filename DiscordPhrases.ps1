@@ -10442,8 +10442,8 @@ function Sync-ChromeTopic {
         if($recapPage -and !$recapPage.Embedded -and [EhkoRecap]::Sharing($recapPage.Channel)){
             if($recapPage.Kick){
                 $playing=[KickView]::Read($options.Display)
-                if($playing -and $playing[2] -eq '1' -and ('kick.'+$playing[1]) -ceq $recapPage.Channel){$id=$recapPage.Channel}
-            }elseif($recapPage.Window -eq [PhraseWindow]::GetForegroundWindow()){$id=$recapPage.Channel}
+                if($playing -and ('kick.'+$playing[1]) -ceq $recapPage.Channel){$id=$recapPage.Channel}
+            }else{$id=$recapPage.Channel}
         }elseif($youtubePlaying -and $youtubePlaying[5]){
             $id='yt:'+$youtubePlaying[5]
         }

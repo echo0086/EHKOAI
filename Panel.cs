@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.5.3.0")]
+[assembly:AssemblyVersion("2.5.4.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -210,7 +210,7 @@ partial class PanelApp {
     }
     static void Draw(string[] info){
         bool online=info!=null;
-        Label("ChromeHint",!settings.ChromeCC?"Only caption source for Kick, Twitch and YouTube.":!settings.Titles||!settings.AI?"Requires public page titles and AI generation.":specificity.SelectedIndex==0?"Choose Balanced or Spot on to use captions.":settings.Paused?"Paused":online&&info.Length>21&&info[21]!=""?"Chrome topic · "+info[21]:online&&info.Length>22&&info[22]!=""?"Last Chrome topic · "+info[22]:"Waiting for Chrome Live Caption.");
+        Label("ChromeHint",!settings.ChromeCC?"Only caption source for Kick, Twitch and YouTube.":!settings.Titles||!settings.AI?"Requires public page titles and AI generation.":specificity.SelectedIndex==0?"Choose Balanced or Spot on to use captions.":settings.Paused?"Paused":online&&info.Length>21&&info[21]!=""?"Chrome topic · "+info[21]:online&&info.Length>25&&info[25]!=""?(info[25]=="Connected"?"Connected · Listening for topics":info[25]):"Waiting for Chrome Live Caption.");
         string note="Settings save automatically.";
         if(!online){
             bool waiting=(DateTime.Now-opened).TotalSeconds<9 || EhkoBridge.Running();

@@ -19,7 +19,9 @@ public static class ChromeCaption {
     static int generation;
     static IntPtr window,bubble;
     static string key="",topic="";
-    static long sampled,changed;
+    static long sampled,changed,lastAttempt;
+    static string state="";
+    public static string State {get{lock(gate){return state;}}}
     // Only a change fingerprint and catalog scores survive each observation.
     static int fingerprint;
     static readonly CaptionTopics topics=new CaptionTopics(Now);
@@ -44,16 +46,20 @@ public static class ChromeCaption {
             h=window;cc=bubble;id=generation;
         }
         var check=System.Threading.Tasks.Task.Factory.StartNew(delegate{
-            try{IntPtr current;return Text(h,source,out current)!=null&&current==cc;}catch{return false;}
+            try{
+                IntPtr current,player;string reason;
+                string line=Text(source,out player,out current,out reason);
+                return line!=null&&current==cc&&h==player;
+            }catch{return false;}
         });
-        if(!check.Wait(750)||!check.Result)return false;
-        lock(gate){return id==generation&&topic==expected&&PhraseWindow.ActiveOnSelected(h);}
+        if(!check.Wait(1500)||!check.Result)return false;
+        lock(gate){return id==generation&&topic==expected&&window==h&&bubble==cc&&Now()-sampled<=5500&&Now()-changed<=12000&&Now()-matched<=20000&&Visible(h);}
     }
     static long Now(){return (long)(Stopwatch.GetTimestamp()*(1000.0/Stopwatch.Frequency));}
     static void Reset(){
-        topic="";bubble=IntPtr.Zero;fingerprint=0;sampled=changed=matched=0;topics.Clear();
+        topic="";window=bubble=IntPtr.Zero;fingerprint=0;sampled=changed=matched=0;topics.Clear();
     }
-    public static void Clear(){lock(gate){generation++;window=IntPtr.Zero;key="";Reset();}}
+    public static void Clear(){lock(gate){generation++;key=state="";lastAttempt=0;Reset();}}
     public static bool Matches(string source,string address){
         Uri u;
         if(!Uri.TryCreate(address,UriKind.Absolute,out u)||u.Scheme!="https"||u.UserInfo!=""||!u.IsDefaultPort)return false;
@@ -72,10 +78,18 @@ public static class ChromeCaption {
         PhraseWindow.GetWindowThreadProcessId(h,out pid);
         using(var p=Process.GetProcessById((int)pid))return p.ProcessName.Equals("chrome",StringComparison.OrdinalIgnoreCase);
     }
-    static string Text(IntPtr h,string source,out IntPtr caption){
-        caption=IntPtr.Zero;
-        uint pid;
-        if(!PhraseWindow.ActiveOnSelected(h)||!Chrome(h,out pid))return null;
+    // Chrome may append a memory-usage badge after its audio indicator.
+    public static bool Audible(string name){
+        return Regex.IsMatch(name??"", @" - Audio playing(?: - (?:High )?memory usage - [0-9.,\s]+[KMGT]B)?$",RegexOptions.IgnoreCase);
+    }
+    static bool Visible(IntPtr h){
+        return h!=IntPtr.Zero&&IsWindowVisible(h)&&!PhraseWindow.Minimized(h)&&PhraseWindow.OnSelected(h);
+    }
+    // Bind to the selected, audible tab instead of whichever application owns keyboard focus.
+    static string Text(string source,out IntPtr player,out IntPtr caption,out string reason){
+        player=caption=IntPtr.Zero;
+        reason="Looking for Chrome captions";
+        IntPtr h=IntPtr.Zero;
         var windows=new List<IntPtr>();var candidates=new List<IntPtr>();
         bool ambiguous=false;
         EnumWindows(delegate(IntPtr w,IntPtr unused){
@@ -85,33 +99,47 @@ public static class ChromeCaption {
             if(!buf.ToString().StartsWith("Chrome_WidgetWin_"))return true;
             GetWindowText(w,buf,512);
             string title=buf.ToString();
-            uint owner;PhraseWindow.GetWindowThreadProcessId(w,out owner);
-            if(owner!=pid)return true;
+            if(!title.Contains("Google Chrome")&&!title.StartsWith("Live Caption",StringComparison.OrdinalIgnoreCase))return true;
+            uint owner;
+            try{if(!Chrome(w,out owner))return true;}catch{return true;}
             if(Regex.IsMatch(title,@"^Live Captions?(?: - Google Chrome)?$",RegexOptions.IgnoreCase))candidates.Add(w);
-            else if(w==h||title.Contains("Google Chrome")){
+            else if(title.Contains("Google Chrome")){
                 if(Regex.IsMatch(title,"Incognito|Private Browsing",RegexOptions.IgnoreCase))ambiguous=true;
                 windows.Add(w);
             }
             return true;
         },IntPtr.Zero);
-        if(ambiguous||candidates.Count!=1||!windows.Contains(h))return null;
-        int audible=0;
-        foreach(IntPtr w in windows){
-            var root=AutomationElement.FromHandle(w);
-            // Browser tabs may follow a page's own tab groups in the accessibility tree.
-            foreach(AutomationElement t in root.FindAll(TreeScope.Descendants,Type(ControlType.TabItem))){
-                if(!t.Current.AutomationId.StartsWith("view_",StringComparison.Ordinal))continue;
-                if(!Regex.IsMatch(t.Current.Name,@" - Audio playing$",RegexOptions.IgnoreCase))continue;
-                if(w!=h||!((SelectionItemPattern)t.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)return null;
-                audible++;
+        if(ambiguous){reason="Private window open";return null;}
+        if(candidates.Count!=1){reason=candidates.Count==0?"Waiting for caption window":"Multiple caption windows";return null;}
+        reason="Checking Chrome audio";
+        var cache=new CacheRequest();
+        cache.Add(AutomationElement.AutomationIdProperty);
+        cache.Add(AutomationElement.NameProperty);
+        using(cache.Activate()){
+            foreach(IntPtr w in windows){
+                var root=AutomationElement.FromHandle(w);
+                foreach(AutomationElement t in root.FindAll(TreeScope.Descendants,Type(ControlType.TabItem))){
+                    if(!t.Cached.AutomationId.StartsWith("view_",StringComparison.Ordinal))continue;
+                    if(!Audible(t.Cached.Name))continue;
+                    if(h!=IntPtr.Zero){reason="Multiple audible tabs";return null;}
+                    if(!((SelectionItemPattern)t.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected){
+                        reason="Select the playing tab";return null;
+                    }
+                    h=w;
+                }
             }
         }
-        if(audible!=1)return null;
+        if(h==IntPtr.Zero){reason="Waiting for Chrome audio";return null;}
+        if(!Visible(h)){reason="Show stream on selected display";return null;}
+        uint pid,ownerId;
+        if(!Chrome(h,out pid)||!Chrome(candidates[0],out ownerId)||pid!=ownerId)return null;
+        reason="Checking stream address";
         var page=AutomationElement.FromHandle(h).FindFirst(TreeScope.Descendants,new AndCondition(Type(ControlType.Document),new PropertyCondition(AutomationElement.IsOffscreenProperty,false)));
         if(page==null||page.Current.IsPassword)return null;
         var url=(ValuePattern)page.GetCurrentPattern(ValuePattern.Pattern);
         if(!Matches(source,url.Current.Value))return null;
-        caption=candidates[0];
+        player=h;caption=candidates[0];
+        reason="Waiting for caption text";
         var rootCC=AutomationElement.FromHandle(caption);
         var doc=rootCC.FindFirst(TreeScope.Descendants,Type(ControlType.Document));
         if(doc==null||doc.Current.IsOffscreen)return null;
@@ -121,37 +149,48 @@ public static class ChromeCaption {
             var line=lines[i].Current;
             if(!line.IsOffscreen&&!line.IsPassword)result.Append(' ').Append(line.Name);
         }
-        if(result.Length<2||result.Length>1024||!PhraseWindow.ActiveOnSelected(h)||!Matches(source,url.Current.Value))return null;
-        return result.ToString();
+        if(!Visible(h)||!Matches(source,url.Current.Value)){reason="Stream changed";return null;}
+        if(result.Length<2)return "";
+        reason="Connected";
+        return result.ToString(Math.Max(0,result.Length-1024),Math.Min(result.Length,1024));
+    }
+    static void Observe(IntPtr player,IntPtr cc,string line,string reason,long now){
+        state=reason;
+        if(line==null){Reset();return;}
+        if(window!=player||bubble!=cc||now-sampled>5500){
+            Reset();window=player;bubble=cc;
+            if(line.Length>0){fingerprint=line.GetHashCode();sampled=now;}else{window=bubble=IntPtr.Zero;}
+            return;
+        }
+        // A verified bubble may briefly clear its text as Chrome wraps or replaces a line.
+        if(line.Length==0)return;
+        sampled=now;
+        int hash=line.GetHashCode();
+        if(hash==fingerprint)return;
+        fingerprint=hash;changed=now;
+        topics.Clear();topics.Push(line);
+        int index=topics.Best();
+        string next=index<0?CatalogMatch(line):CaptionSignal.Subjects[index];
+        if(next!=""&&(topic==""||next==topic||now-matched>=5000)){topic=next;matched=now;}
     }
     public static string Read(string source){
-        IntPtr h=PhraseWindow.GetForegroundWindow();
         lock(gate){
             long now=Now();
-            if(String.IsNullOrEmpty(source)||!PhraseWindow.ActiveOnSelected(h)){Clear();return "";}
-            if(source!=key||window!=h||now-sampled>5500){generation++;Reset();key=source;window=h;sampled=now;}
-            if(!busy){
-                busy=true;
+            if(String.IsNullOrEmpty(source)){Clear();return "";}
+            if(source!=key){Clear();key=source;state="Checking Chrome audio";}
+            if(sampled!=0&&now-sampled>5500){generation++;Reset();state="Reconnecting to Chrome";}
+            if(!busy&&(lastAttempt==0||now-lastAttempt>=850)){
+                busy=true;lastAttempt=now;
                 int id=generation;
                 ThreadPool.QueueUserWorkItem(delegate{
-                    IntPtr cc=IntPtr.Zero;string line=null;
-                    try{line=Text(h,source,out cc);}catch{}
+                    IntPtr cc=IntPtr.Zero,player=IntPtr.Zero;
+                    string line=null,reason="Reconnecting to Chrome";
+                    try{line=Text(source,out player,out cc,out reason);}catch{reason="Reconnecting to Chrome";}
                     lock(gate){
                         busy=false;
                         if(id!=generation)return;
-                        if(line==null||!PhraseWindow.ActiveOnSelected(h)||Now()-now>3000){Reset();return;}
-                        sampled=Now();
-                        int hash=line.GetHashCode();
-                        if(bubble!=cc){Reset();bubble=cc;fingerprint=hash;sampled=Now();return;}
-                        if(hash!=fingerprint){
-                            fingerprint=hash;changed=sampled;
-                            topics.Clear();topics.Push(line);
-                            int index=topics.Best();
-                            string next=index<0?CatalogMatch(line):CaptionSignal.Subjects[index];
-                            if(next!=""&&(topic==""||next==topic||sampled-matched>=5000)){
-                                topic=next;matched=sampled;
-                            }
-                        }
+                        if(Now()-now>3000){Reset();state="Chrome response delayed";return;}
+                        Observe(player,cc,line,reason,Now());
                     }
                 });
             }

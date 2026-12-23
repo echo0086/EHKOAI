@@ -29,3 +29,31 @@ foreach($legacy in 'primary|True|False|False|True|30','primary|True|False|False|
     if($copy.Code -cne $legacy){throw 'Settings round trip'}
 }
 'Passed Chrome Live Caption opt-in, catalog and source checks'
+foreach($label in 'Stream - Audio playing','Stream - Audio playing - High memory usage - 894 MB','Stream - Audio playing - High memory usage - 1.2 GB'){
+    if(![ChromeCaption]::Audible($label)){throw 'Missed Chrome audio badge'}
+}
+foreach($label in 'Stream - High memory usage - 894 MB','Stream - Audio muted','Audio playing','Stream - Audio playing a song'){
+    if([ChromeCaption]::Audible($label)){throw 'False audio badge'}
+}
+# Synthetic bubble observations never interact with real Chrome windows.
+$flags=[Reflection.BindingFlags]'NonPublic,Static'
+$observe=[ChromeCaption].GetMethod('Observe',$flags)
+$topic=[ChromeCaption].GetField('topic',$flags)
+function Test-CaptionSample([int]$window,[int]$bubble,$text,[long]$time,[bool]$expect){
+    $null=$observe.Invoke($null,[object[]]@([intptr]$window,[intptr]$bubble,$text,'Connected',$time))
+    if([bool]$topic.GetValue($null) -ne $expect){throw "Unexpected topic state at $time"}
+}
+Test-CaptionSample 1 2 'boss fight' 10000 $false
+Test-CaptionSample 1 2 'boss fight again' 11000 $true
+Test-CaptionSample 1 2 '' 12000 $true
+Test-CaptionSample 1 2 'boss fight again' 13000 $true
+Test-CaptionSample 1 2 '' 19000 $false
+Test-CaptionSample 1 2 'boss fight' 20000 $false
+Test-CaptionSample 1 2 'boss fight again' 21000 $true
+Test-CaptionSample 1 3 'boss fight' 22000 $false
+Test-CaptionSample 1 3 'boss fight again' 23000 $true
+Test-CaptionSample 4 3 'boss fight' 24000 $false
+Test-CaptionSample 4 3 'boss fight again' 25000 $true
+Test-CaptionSample 0 0 $null 26000 $false
+[ChromeCaption]::Clear()
+'Passed Chrome memory badges, brief blanks, stale input, window and bubble changes'
