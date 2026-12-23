@@ -100,6 +100,6 @@ function Update-GroqFree {
             $budget=[Math]::Min([int]$budget,[int](Get-EhkoVideoBudget $activeVideo $cache[$b.slot].Count $intervalSeconds $false))
             if(!$budget){return}
         }
-        try{Start-EhkoBatch $b.context $b.key $budget;if($batch){$batch.slot=$b.slot}}catch{Stop-EhkoBatch}
+        try{Start-EhkoBatch $b.context $b.key $budget;if($batch){$batch.slot=$b.slot;$batch.gamePattern=$b.gamePattern}}catch{Stop-EhkoBatch}
     }
 }

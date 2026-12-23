@@ -45,7 +45,7 @@ public static class GameContext {
     static string active;
     static DateTime started;
     // Only fixed gameplay concepts leave this parser, never arbitrary article text.
-    static readonly string[] tags=("offline progress|prestige layers|incremental|idle|deckbuilder|turn-based combat|co-op|boss battles|base-building|platforming|loot|upgrades|prestige|multiplier|factory automation|colony|settlements|cooking|dodge|swordplay|tactical|hacking|parkour|trucking|drifting|rally|zombie|survivors|crops|villagers|metroidvania|action role-playing|role-playing|open world|open-world|sandbox|survival|crafting|platformer|platform game|first-person shooter|third-person shooter|tactical shooter|shooter|battle royale|real-time strategy|turn-based|strategy|tower defense|simulation|management|city-building|farming|racing|driving|puzzle|horror|stealth|adventure|fighting|sports|rhythm|deck-building|card game|roguelike|roguelite|dungeon crawler|multiplayer|cooperative|single-player|online battle arena|space exploration|exploration|combat|base building|resource management|building|fishing|mining|trading|dragons|magic|monsters|zombies|robots|spaceships|vehicles|football|basketball|soccer|fantasy|science fiction|post-apocalyptic|medieval|pirates|bosses|unlock abilities|exploring|insectoid|subterranean|kingdom|quests|weapons|spells|dungeons|racing cars|treasure|aliens|dinosaurs|islands|trains|aircraft|puzzles|obstacles|enemies|towers|waves|jumping|climbing|escape|factory|automation").Split('|');
+    static readonly string[] tags=("fishing|mining|alchemy|blacksmithing|forging|breeding|harvesting|cooking|trading|heists|lockpicking|parrying|dodging|respawning|permadeath|checkpoints|skill trees|boss fights|deck building|card combos|base defense|tower defense|train routes|supply chains|conveyor belts|production lines|resource management|city building|dungeon crawling|spellcasting|shipbuilding|terraforming|space exploration|offline progress|prestige layers|incremental|idle|deckbuilder|turn-based combat|co-op|boss battles|base-building|platforming|loot|upgrades|prestige|multiplier|factory automation|colony|settlements|dodge|swordplay|tactical|hacking|parkour|trucking|drifting|rally|zombie|survivors|crops|villagers|metroidvania|action role-playing|role-playing|open world|open-world|sandbox|survival|crafting|platformer|platform game|first-person shooter|third-person shooter|tactical shooter|shooter|battle royale|real-time strategy|turn-based|strategy|simulation|management|city-building|farming|racing|driving|puzzle|horror|stealth|adventure|fighting|sports|rhythm|deck-building|card game|roguelike|roguelite|dungeon crawler|multiplayer|cooperative|single-player|online battle arena|exploration|combat|base building|building|dragons|magic|monsters|zombies|robots|spaceships|vehicles|football|basketball|soccer|fantasy|science fiction|post-apocalyptic|medieval|pirates|bosses|unlock abilities|exploring|insectoid|subterranean|kingdom|quests|weapons|spells|dungeons|racing cars|treasure|aliens|dinosaurs|islands|trains|aircraft|puzzles|obstacles|enemies|towers|waves|jumping|climbing|escape|factory|automation").Split('|');
     static string Normal(string name){return Regex.Replace(name.ToLowerInvariant().Replace("™","").Replace("®",""),@"[\W_]+"," ").Trim();}
     public static string Extract(string game,string json){
         var row=new JavaScriptSerializer{MaxJsonLength=65536}.Deserialize<Dictionary<string,object>>(json);
@@ -66,12 +66,13 @@ public static class GameContext {
                 case "roguelike": case "roguelite": mechanic="repeated runs through changing challenges";break;
                 case "battle royale": mechanic="competing to be the last survivor";break;
                 case "tower defense": mechanic="placing defenses against waves of enemies";break;
-                case "deck-building": mechanic="building card combinations";break;
+                case "deck building": case "deck-building": mechanic="building card combinations";break;
                 case "unlock abilities": if(parts.Exists(x=>x.Contains("with abilities")))continue;mechanic="unlocking abilities";break;
                 case "insectoid": mechanic="insect-like characters";break;
                 case "subterranean": mechanic="underground areas";break;
                 case "exploring": if(parts.Contains("exploration") || parts.Exists(x=>x.StartsWith("exploring ")))continue;mechanic="exploration";break;
             }
+            if(parts.Contains(mechanic))continue;
             parts.Add(mechanic);
             if(parts.Count==4)break;
         }
@@ -148,7 +149,7 @@ public static class GameContext {
         }
         if(String.IsNullOrEmpty(name))return null;
         string builtIn;
-        if(local.TryGetValue(name,out builtIn))summary=builtIn+" "+summary;
+        if(local.TryGetValue(name,out builtIn))summary=summary+" "+builtIn;
         if(String.IsNullOrWhiteSpace(summary))summary=Fetch(name);
         return new[]{name,summary.Trim()};
     }

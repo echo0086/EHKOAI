@@ -11,8 +11,8 @@ using System.Threading;
 [assembly: AssemblyTitle("EHKOAI Setup")]
 [assembly: AssemblyDescription("Per-user setup for EHKOAI")]
 [assembly: AssemblyProduct("EHKOAI")]
-[assembly: AssemblyVersion("2.5.4.0")]
-[assembly: AssemblyFileVersion("2.5.4.0")]
+[assembly: AssemblyVersion("2.5.5.0")]
+[assembly: AssemblyFileVersion("2.5.5.0")]
 internal sealed class Entry {
     internal string Name, Hash;
     internal long Size;
