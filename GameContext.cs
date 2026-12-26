@@ -7,6 +7,17 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 public static class GameContext {
+    static readonly Dictionary<string,string> verified=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
+        // See the Steam and Wikipedia links in tests/game-sources.ps1.
+        {"Stardew Valley","Restore a farm, grow crops, explore mines and befriend villagers."},
+        {"Balatro","Game features include poker hands, jokers, chips, multipliers. Jokers can change the score of poker hands. Chips are multiplied by Mult to score points."},
+        {"Hades","Game features include boons, escape, weapons, underworld. Divine boons can enhance attacks during an escape attempt."},
+        {"Satisfactory","Game features include conveyor belts, production lines, factory, trains. Conveyor belts move parts between machines in automated production lines."},
+        {"Slay the Spire","Game features include cards, relics, deck building, bosses. Players build a deck of cards and gain relics with special effects during a climb."},
+        {"Factorio","Game features include transport belts, mining, automation, factories. Transport belts carry materials between factory machines."},
+        {"Deep Rock Galactic","Game features include dwarves, minerals, caves, swarms. Dwarves mine minerals in caves while fighting alien swarms."},
+        {"Portal 2","Game features include portals, test chambers, cubes, lasers. Redirection cubes steer lasers to solve puzzles in test chambers."},
+    };
     static readonly Dictionary<string,string> local=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
         {"Just Chatting","The streamer talks with viewers, reacts to stories and follows chat tangents."},
         {"IRL","A live outing where chat tags along for real-world encounters."},
@@ -37,7 +48,6 @@ public static class GameContext {
         {"Dead by Daylight","Four survivors repair generators and evade a killer to escape."},
         {"Rocket League","Rocket-powered cars play soccer with aerial shots and dramatic saves."},
         {"Apex Legends","Squads use distinct character abilities and loot to survive a closing ring."},
-        {"Stardew Valley","Restore a farm, grow crops, explore mines and befriend villagers."}
     };
     static readonly Dictionary<string,string> cache=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     static readonly object gate=new object();
@@ -52,8 +62,9 @@ public static class GameContext {
         if(row==null||!row.ContainsKey("title")||!row.ContainsKey("extract")||!row.ContainsKey("type")||(string)row["type"]!="standard")return "";
         string title=Regex.Replace((string)row["title"],@" \((?:\d{4} )?video game\)$","");
         string body=(string)row["extract"];
-        if(Normal(game)!=Normal(title)||String.IsNullOrEmpty(body)||!Regex.IsMatch(body,@"(?i)\b(video game|computer game|arcade game|mmorpg)\b"))return "";
-        return Mechanics(body);
+        if(Normal(game)!=Normal(title)||String.IsNullOrEmpty(body)||!Regex.IsMatch(body,@"(?i)\b(video game|computer game|arcade game|mmorpg|(?:factory simulation|deck-building|action role-playing|puzzle-platform) game)\b"))return "";
+        string known;
+        return verified.TryGetValue(game,out known)?known:Mechanics(body);
     }
     static string Mechanics(string body){
         var parts=new List<string>();
@@ -125,7 +136,8 @@ public static class GameContext {
            Regex.IsMatch(name,@"(?i)\b(nsfw|hentai|sex|porn|nude|adult|explicit|erotic|nudity|sexual)\b|18\+"))return null;
         string body=data.ContainsKey("short_description")?Convert.ToString(data["short_description"]):"";
         if(data.ContainsKey("genres"))body+=" "+new JavaScriptSerializer().Serialize(data["genres"]);
-        return new[]{name,Mechanics(WebUtility.HtmlDecode(body))};
+        string known;
+        return new[]{name,verified.TryGetValue(name,out known)?known:Mechanics(WebUtility.HtmlDecode(body))};
     }
     static string[] Lookup(string exe,string known){
         string id="";
@@ -150,6 +162,7 @@ public static class GameContext {
         if(String.IsNullOrEmpty(name))return null;
         string builtIn;
         if(local.TryGetValue(name,out builtIn))summary=summary+" "+builtIn;
+        if(summary=="" && verified.TryGetValue(name,out builtIn))summary=builtIn;
         if(String.IsNullOrWhiteSpace(summary))summary=Fetch(name);
         return new[]{name,summary.Trim()};
     }
@@ -231,7 +244,7 @@ public static class GameContext {
     static string LookupSummary(string game,bool creator){
         if(String.IsNullOrWhiteSpace(game)||game.Length>72)return "";
         string result;
-        if(!creator&&local.TryGetValue(game,out result))return result;
+        if(!creator&&(verified.TryGetValue(game,out result)||local.TryGetValue(game,out result)))return result;
         string key=(creator?"creator:":"game:")+game;
         lock(gate){
             if(pending!=null && pending.IsCompleted){

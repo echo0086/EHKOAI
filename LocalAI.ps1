@@ -13,19 +13,20 @@ function Get-EhkoVideoKey($video,$cue=$script:chromeTopic){
     if($options.ChromeCC -and $cue -and $specificity -gt 0 -and $video[5] -and $chromeSource -ceq ('yt:'+$video[5])){$identity+='|chrome:'+$cue}
     return "yt|$specificity|"+[BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($identity))
 }
-$script:phraseLimit=20
-$script:refillAt=5
+$script:groqCacheLimit=3
+function Get-EhkoCacheLimit {if($options.Groq){return $groqCacheLimit};return 20}
+function Get-EhkoRefillLevel {if($options.Groq){return 1};return 5}
 # Budget from wall-clock playback time. A refill follows a confirmed send, so its first
 # opportunity is one interval away. Reserve time for generation and a readable last line.
 function Get-EhkoVideoBudget($video,[int]$queued,[int]$interval,[bool]$refill){
-    if($video[1] -eq '1'){return $phraseLimit}
+    if($video[1] -eq '1'){return (Get-EhkoCacheLimit)}
     if($video.Count -lt 7 -or [int]$video[6] -lt 0){return [Math]::Max(0,2-$queued)}
     $left=[int]$video[6]
     $step=[Math]::Max(1,$interval)
     $first=if($refill){[Math]::Max(15,$step)}else{15}
     if($left -lt ($first+8)){return 0}
     $slots=1+[Math]::Floor(($left-$first-8)/$step)
-    return [int][Math]::Max(0.0,[Math]::Min([double]$phraseLimit,$slots)-$queued)
+    return [int][Math]::Max(0.0,[Math]::Min([double](Get-EhkoCacheLimit),$slots)-$queued)
 }
 function Get-EhkoQueued {
     $total=0
@@ -33,7 +34,7 @@ function Get-EhkoQueued {
     return $total
 }
 function Test-EhkoRefill([string]$key){
-    if((Get-EhkoQueued) -le $refillAt){return $true}
+    if((Get-EhkoQueued) -le (Get-EhkoRefillLevel)){return $true}
     if($cache[$key] -and $cache[$key].Count){return $false}
     # An empty active context cannot consume old game, stream or caption jokes.
     $cache.Clear()
@@ -53,7 +54,7 @@ $script:adapterReady=$false
 $script:kickExpiry=@{}
 function Test-GameAdapter {
     $file=Join-Path $aiRoot 'EHKOAI-Game.gguf'
-    try{return (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq 'D7B121721B0A45CFCB245EAC602A35F994A59277A6505A5605FE994278C449FB'}catch{return $false}
+    try{return (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -eq '1123BF312AFE098F9BF54367DFCB67BB9A45BAB2EB32B9AEBCC8A5A2ECB42015'}catch{return $false}
 }
 function Test-RecapAdapter {
     try {
@@ -314,6 +315,9 @@ function Get-EhkoGamePattern([string]$facts,[string]$name=''){
     foreach($term in (($facts+' '+$aliases).ToLowerInvariant() -split '[^a-z]+')){
         if(($term.Length -lt 4 -and $term -notin 'car','ore','mob','aim','bow','gem') -or $term -match '^(game|games|features|include|through|with|against|from|that|before|their|they|players?|teams?|last|changing|challenges|bigger|other|competing|using|into|live|watching|public|online|world|single|multiplayer|areas|and|where|this|have|your|opposing|four|while|reach|specific|repeated|action|adventure|simulation)$'){continue}
         $stem=$term -replace '(?<!s)s$',''
+        if($term -match 'ies$'){$stem=$term -replace 'ies$','y'}
+        elseif($term -eq 'dwarves'){$stem='dwarf'}
+        elseif($term -match 'sses$'){$stem=$term -replace 'es$',''}
         if($stem.Length -ge 7){$stem=$stem -replace 'ing$',''}
         if($stem -eq 'mining'){$stem='mine'}
         if($term -notin $words){$words+=$term}
@@ -377,6 +381,12 @@ function Get-GameBrief($name,$facts,$chat,$caption){
     $reject=if($excluded.Count){'\b(?:'+($excluded -join '|')+')s?\b'}
     return @{text=$brief;exclude=$reject;targets=$targets;terms=$choices;chat=$selectedChat;caption=$selectedCaption;pattern=$pattern}
 }
+function Test-EhkoGameConflict([string]$line,[string]$pattern){
+    if(!$pattern){return $false}
+    # Reject explicit claims that an identified feature is absent. Keep first-person jokes.
+    $denial='\b(?:there (?:are|is) no|(?:game|caves?|levels?|map|world) (?:has no|have no|does not (?:have|include)|never features?))\s+'
+    return ($line -match ($denial+$pattern) -or $line -match ('\bno\s+'+$pattern+'\s+(?:exist|spawn|appear|go|occur)\b'))
+}
 function Save-EhkoLines([string]$raw,[switch]$Partial){
             $slot=if($batch.slot){$batch.slot}else{$batch.key}
             if($batch.key -match '^recap\|\d+\|([a-z, ]+)(?:\|game:[^|]+)?(?:\|cc:[a-z ]+)?$'){
@@ -419,6 +429,7 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
                     $_ -match '[.!?]$' -and ($_ -split '\s+').Count -ge 5 -and
                     $_ -notmatch '\b(?:live clues?|verbatim|captions?|game title|punchline|mechanics|family friendly|none)\b' -and
                     (!$batch.exclude -or $_ -notmatch $batch.exclude) -and
+                    !(Test-EhkoGameConflict $_ $batch.gamePattern) -and
                     (!$batch.gameName -or $_ -notmatch ('\b'+[regex]::Escape($batch.gameName)+'\b'))
                 })
             }
@@ -450,7 +461,8 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
             if ($lines.Count) {
                 if(!$batch.accepted){$batch.accepted=@{}}
                 foreach($empty in @($cache.Keys)){if(!$cache[$empty].Count){$cache.Remove($empty)}}
-                $free=$phraseLimit-(Get-EhkoQueued)
+                $limit=if($batch.cloud){$groqCacheLimit}else{Get-EhkoCacheLimit}
+                $free=$limit-(Get-EhkoQueued)
                 if($free -le 0){return}
                 if(!$cache.ContainsKey($slot)){$cache[$slot]=[Collections.Generic.Queue[string]]::new()}
                 foreach($item in $lines){
@@ -634,13 +646,13 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                         if($recent.Count -gt 50){[void]$recent.Dequeue()}
                         $script:source='local'
                         if($recapCode -ge 0){$script:generatedTopic=$topicLabels[$key];$script:generatedMood=$moodLabels[$key]}
-                        if($batch -or $cache[$key].Count -gt $refillAt -or $recapCode -ge 0){return $joke}
+                        if($batch -or $cache[$key].Count -gt (Get-EhkoRefillLevel) -or $recapCode -ge 0){return $joke}
                         $picked=$joke
                         break
                     }
                 }
             }
-            $budget=if($PrepareOnly){1}else{$phraseLimit}
+            $budget=if($PrepareOnly){1}else{(Get-EhkoCacheLimit)}
             if($key.StartsWith('yt|')){
                 $budget=Get-EhkoVideoBudget $youtubePlaying $cache[$key].Count $intervalSeconds ([bool]$RefillOnly)
                 if(!$budget){return ''}

@@ -8,6 +8,9 @@ $script:youtubePlaying=@('primary','0','Welding a steel frame','','','Abcdefghij
 $catLine='My cat wants to supervise the welding.'
 $good='Catching sparks is a terrible hobby.'
 foreach($mode in 0,1,2){
+    # Match the settings handler when changing specificity or switching providers.
+    $cache.Clear()
+    $options.Groq=($mode -eq 2)
     $script:specificity=$mode
     $key=Get-EhkoVideoKey $youtubePlaying
     $script:batch=@{slot=$key;key=$key;cloud=($mode -eq 2);title=''}

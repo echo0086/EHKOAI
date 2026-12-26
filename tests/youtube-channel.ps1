@@ -15,13 +15,34 @@ foreach($script:specificity in 0,1,2){
 }
 $script:youtubePlaying[4]='https://invalid.example'
 if((Format-EhkoPhrase $line) -match 'invalid'){throw 'unsafe owner'}
-$script:batch=@{key='code';cloud=$true;title=''}
-$raw=('blue red orange yellow green purple silver white black pink copper azure brown gray ruby teal coral scarlet gold bronze aqua olive rose amber violet navy ivory' -split ' '|ForEach-Object {"The $_ button needs another meeting."}) -join "`n"
-Save-EhkoLines $raw
-if((Get-EhkoQueued) -ne 20){throw 'cache limit'}
+$options=@{Groq=$false}
+$colors='blue red orange yellow green purple silver white black pink copper azure brown gray ruby teal coral scarlet gold bronze aqua olive rose amber violet navy ivory' -split ' '
+$raw=($colors|ForEach-Object {"The $_ button needs another meeting."}) -join [Environment]::NewLine
+function Fill-LocalQueue {
+    foreach($offset in 0,3,6,9,12,15,18,21,24){
+        $script:batch=@{key='code';title=''}
+        $null=Save-EhkoLines (($raw -split '\r?\n')[$offset..($offset+2)] -join [Environment]::NewLine)
+    }
+}
+Fill-LocalQueue
+if((Get-EhkoQueued) -ne 20){throw 'local cache limit'}
 1..15|ForEach-Object {$null=$cache.code.Dequeue()}
 $next=$cache.code.Peek()
-$batch.accepted=@{}
-Save-EhkoLines $raw
+Fill-LocalQueue
 if((Get-EhkoQueued) -ne 20 -or $cache.code.Peek() -ne $next -or @($cache.code|Sort-Object -Unique).Count -ne 20){throw 'refill preservation'}
+$cache.Clear();$options.Groq=$true
+if((Get-GroqBudget 20) -ne 3 -or (Get-GroqBudget 1) -ne 1){throw 'Groq request size'}
+$batch=@{key='code';cloud=$true;title=''}
+$null=Save-EhkoLines $raw
+if((Get-EhkoQueued) -ne 3 -or (Get-GroqBudget 20) -ne 0 -or (Test-EhkoRefill code)){throw 'Groq full'}
+$null=$cache.code.Dequeue()
+if((Get-GroqBudget 20) -ne 1 -or (Test-EhkoRefill code)){throw 'Groq early refill'}
+$null=$cache.code.Dequeue()
+if(!(Test-EhkoRefill code) -or (Get-GroqBudget 20) -ne 2){throw 'Groq refill at one'}
+$batch=@{key='other';cloud=$true;title=''}
+$null=Save-EhkoLines $raw
+if((Get-EhkoQueued) -ne 3 -or $cache.other.Count -ne 2){throw 'Groq across contexts'}
+if(!(Test-EhkoRefill stream) -or (Get-EhkoQueued)){throw 'Stale contexts block new request'}
+Fill-LocalQueue
+if((Get-EhkoQueued) -ne 3){throw 'Groq local backup overflow'}
 'Creator, channel and queue checks passed'

@@ -22,17 +22,20 @@ $originalHeadline='Private Title';$script:spotTopic='Private Title'
 $null=New-Item -ItemType Directory $groqDir
 $fake='gsk_'+[guid]::NewGuid().ToString('N')
 [IO.File]::WriteAllText($groqKeyFile, [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::Unicode.GetBytes($fake),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)))
+$options=@{};Check (!(Start-GroqFree x x x x) -and ![EhkoGroqRequest]::Calls) noRequestsWithoutSetting
 $options=@{Groq=$false};Check (!(Start-GroqFree x x x x) -and ![EhkoGroqRequest]::Calls) noRequestsWhenDisabled;$options.Groq=$true;$null=Select-EhkoPhrase stream '' 11 -Clues 'final boss fight' -DeliveryChannel 'privatestreamer' -Game 'Chess'
 Check ($batch.cloud -and [EhkoGroqRequest]::Payload -match 'final boss fight' -and [EhkoGroqRequest]::Payload -notmatch 'Private|gsk_') 'sanitized prompt'
+Check ($batch.budget -eq 3 -and [EhkoGroqRequest]::Payload -match 'Write 3 distinct') 'request up to three'
 $slot=$batch.slot
 $lines=@('alpha','beta','gamma','delta','epsilon','theta','sigma','omega','mu','tau')|ForEach-Object {"Final boss fight demands a $_ refund."}
 $batch.cloud.Result.Result=@{choices=@(@{message=@{content=($lines -join [environment]::NewLine)}})}|ConvertTo-Json -Depth 6
 Update-EhkoBatch|Out-Null
-Check ($cache[$slot].Count -eq 10) 'ten joke cache'
+Check ($cache[$slot].Count -eq 3 -and !(Start-GroqFree x x x x) -and [EhkoGroqRequest]::Calls -eq 1) 'ignore extra results and avoid requests while full'
 $j=Select-EhkoPhrase stream '' 11 -Clues 'final boss fight' -DeliveryChannel 'privatestreamer' -Game 'Chess'
 Check ($j -eq $lines[0]) 'queue'
 Confirm-EhkoJoke $j
 $null=Start-GroqFree 'Coding' 'local context' 'code' 'slot'
+Check ($batch.budget -eq 1) 'request remaining slot only'
 $batch.cloud.Code=429;$batch.cloud.Remaining=0
 Update-EhkoBatch
 Check ($localCalls -eq 1 -and $batch.slot -eq 'slot') '429 local takeover'

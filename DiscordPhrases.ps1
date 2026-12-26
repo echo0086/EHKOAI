@@ -5192,12 +5192,12 @@ while ($true) {
                 $refill=$false
                 if($source -eq 'recapAI' -and $script:pendingSlot){
                     Confirm-EhkoJoke $joke
-                    $refill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
+                    $refill=(!$batch -and (Get-EhkoQueued) -le (Get-EhkoRefillLevel))
                 }
                 $videoRefill=$false
                 if($script:youtubePlaying -and $source -eq 'local' -and $script:pendingSlot){
                     Confirm-EhkoJoke $candidate
-                    $videoRefill=(!$batch -and (Get-EhkoQueued) -le $refillAt)
+                    $videoRefill=(!$batch -and (Get-EhkoQueued) -le (Get-EhkoRefillLevel))
                 }
                 $last=$phrase
                 if(($recapPage -and $presenceSession.heading) -or $recapPage.Kick -or $theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
