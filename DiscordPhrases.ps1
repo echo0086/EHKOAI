@@ -124,7 +124,7 @@ function Get-Pool([string]$processName) {
         '^revolution[ _-]?idle$' { return 'idle' }
         '^(chrome|msedge|firefox|brave|opera|vivaldi|arc|zen|waterfox|librewolf|thorium|chromium|browser|duckduckgo|floorp|whale)$' { return 'wander' }
         '^(notepad|winword|excel|powerpnt|blender|photoshop|illustrator|krita|figma|unity|godot|obs64|resolve|fl64)$' { return 'make' }
-        '^(steam|robloxplayerbeta|minecraft|cs2|eldenring|terraria|stardew valley|fortniteclient-win64-shipping|rocketleague|balatro|overwatch|valorant-win64-shipping|gta5)$' { return 'play' }
+        '^(robloxplayerbeta|minecraft|cs2|eldenring|terraria|stardew valley|fortniteclient-win64-shipping|rocketleague|balatro|overwatch|valorant-win64-shipping|gta5)$' { return 'play' }
         '^(spotify|musicbee|itunes|applemusic|foobar2000|tidal|vlc)$' { return 'rhythm' }
         '^(discord(ptb|canary)?|slack|telegram|whatsapp|signal|teams|ms-teams|zoom)$' { return 'social' }
         default { return 'other' }
@@ -4558,7 +4558,22 @@ function Get-YouTubePool($inputState){
     if($inputState[1] -eq '1'){return Get-StreamPool $title}
     return $pool
 }
+function Get-StatusPool {
+    $script:randomJoke=$false
+    $detected=Get-CurrentPool
+    if(!$options.AI -or $options.Paused -or $badSettings -or $detected -match '^(play$|idle$|stream(-|$)|video(-|$))'){return $detected}
+    if(!$options.RandomJokes){return 'hold'}
+    # Generic jokes must never inherit metadata from a previous stream or a private window.
+    $script:randomJoke=$true
+    $script:watchPage=$false
+    $script:recapPage=$script:youtubePlaying=$script:fullscreenGame=$script:matchedLive=$script:topicWindow=$null
+    $script:twitchGame=$script:originalHeadline=$script:titleHint=$script:spotTopic=$script:spotExcerpt=$script:readingLabel=''
+    $script:chromeSource=$script:chromeTopic=''
+    $script:sampleWindow=[IntPtr]::Zero
+    return 'random'
+}
 function Test-StatusWindow {
+    if($script:randomJoke){return ($options.RandomJokes -and $options.AI -and !$options.Paused -and !$badSettings)}
     if($script:fullscreenGame){
         [uint32]$currentPid=0
         $null=[PhraseWindow]::GetWindowThreadProcessId($script:sampleWindow,[ref]$currentPid)
@@ -4644,6 +4659,7 @@ function Send-StatusPage([string]$full,[string]$section){
     return $accepted
 }
 function Get-PageSource {
+    if($script:randomJoke){return 'random'}
     if($recapPage){return 'stream|'+$recapPage.Channel}
     if($youtubePlaying){return 'yt|'+$youtubePlaying[5]+'|'+$youtubePlaying[2]}
     if($fullscreenGame){return 'game|'+$fullscreenGame.Pid}
@@ -4946,15 +4962,19 @@ function Get-KickPool($view){
     if($game){return Get-TwitchGamePool $game}
     return 'stream'
 }
-function Get-CurrentPool {
-    $script:watchPage=$false
-    $script:fullscreenGame=$null
-    $script:youtubePlaying=$null
-    $script:youtubeConnected=$false
-    $script:twitchGame=''
-    $script:recapPage=$null
-    $script:sampleWindow = [IntPtr]::Zero
-    try {
+function Get-ActiveProcessPool($window){
+    if(![PhraseWindow]::ActiveOnSelected($window)){return 'hold'}
+    [uint32]$owner=0
+    $null=[PhraseWindow]::GetWindowThreadProcessId($window,[ref]$owner)
+    if(!$owner){return 'hold'}
+    $process=[Diagnostics.Process]::GetProcessById($owner)
+    try{
+        if($process.ProcessName -eq 'EHKOAI'){return 'panel'}
+        return Get-Pool $process.ProcessName
+    }finally{$process.Dispose()}
+}
+function Get-PreferredPool([string]$kind){
+    if($kind -eq 'G'){
         if($specificity -gt 0 -and $options.Titles -and $options.AI -and !$options.GamePause -and $aiReady -and ('GameContext' -as [type])){
             $front=[PhraseWindow]::GetForegroundWindow()
             if([PhraseWindow]::Fullscreen($front)){
@@ -4976,12 +4996,13 @@ function Get-CurrentPool {
                 }catch{}
             }
         }
+        $front=[PhraseWindow]::GetForegroundWindow()
+        $pool=Get-ActiveProcessPool $front
+        if($pool -in 'play','idle'){$script:sampleWindow=$front;return $pool}
+        return
+    }
+    if($kind -eq 'T'){
         if($options.Titles){
-            $kickView=[KickView]::Read($options.Display)
-            if($kickView -and $kickView[2] -eq '1'){
-                $kickPool=Get-KickPool $kickView
-                if($kickPool){return $kickPool}
-            }
             $live=[CaptionSignal]::Read()
             if($live -and [EhkoRecap]::Sharing($live[0])){
                 $script:sampleWindow=[intptr]([long]$live[1])
@@ -4991,35 +5012,51 @@ function Get-CurrentPool {
                 return 'stream'
             }
         }
-        if($options.Titles){
-            $yt=[YouTubeInput]::Read()
-            $script:youtubeConnected=($null -ne $yt)
-            if($yt -and $yt[0] -eq $options.Display -and $yt[2] -and ![PhraseWindow]::TwitchWindow([PhraseWindow]::GetForegroundWindow())){
-                $script:youtubePlaying=$yt
-                return Get-YouTubePool $yt
-            }
-        }
-        $stream=Get-BackgroundStream
-        if($stream){return $stream}
-        if($options.Titles -and $kickView){
-            $kickPool=Get-KickPool $kickView
-            if($kickPool){return $kickPool}
-        }
-        if($options.Titles -and $yt -and $yt[0] -eq $options.Display -and $yt[2]){
+        return Get-BackgroundStream
+    }
+    if(!$options.Titles){return}
+    if($kind -eq 'K'){return Get-KickPool ([KickView]::Read($options.Display))}
+    if($kind -eq 'Y'){
+        $yt=[YouTubeInput]::Read()
+        $script:youtubeConnected=($null -ne $yt)
+        if($yt -and $yt[0] -eq $options.Display -and $yt[2]){
             $script:youtubePlaying=$yt
             return Get-YouTubePool $yt
         }
-        $script:twitchGame=''
-        [uint32]$owner = 0
-        $window = [PhraseWindow]::GetForegroundWindow()
-        if (![PhraseWindow]::ActiveOnSelected($window)) { return 'hold' }
-        $script:sampleWindow = $window
-        $null = [PhraseWindow]::GetWindowThreadProcessId($window, [ref]$owner)
-        if ($owner) {
-            $process = [Diagnostics.Process]::GetProcessById($owner)
-            try { if ($process.ProcessName -eq "EHKOAI") { return "panel" }; $pool = Get-Pool $process.ProcessName; if ($pool -eq "wander") { return Get-PagePool $window }; return $pool } finally { $process.Dispose() }
+        # Without the extension, rank a verified foreground YouTube page here too.
+        $front=[PhraseWindow]::GetForegroundWindow()
+        if(!$yt -and (Get-ActiveProcessPool $front) -eq 'wander' -and ![PhraseWindow]::TwitchWindow($front)){
+            $script:sampleWindow=$front
+            $pool=Get-PagePool $front
+            if($script:watchPage){return $pool}
         }
-    } catch { }
+    }
+}
+function Get-CurrentPool {
+    $script:youtubeConnected=$false
+    $order=if($options.Priority){$options.Priority}else{'GKTYR'}
+    # Keep the foreground browser fallback last for pages without a playback signal.
+    foreach($kind in ($order+'F').ToCharArray()){
+        $script:sampleWindow=[IntPtr]::Zero
+        $script:twitchGame=$script:originalHeadline=$script:titleHint=$script:spotExcerpt=$script:readingLabel=''
+        $script:spotTerms=@{}
+        $script:recapPage=$script:fullscreenGame=$script:youtubePlaying=$null
+        $script:watchPage=$false
+        try{
+            if($kind -eq 'F'){
+                $script:sampleWindow=[PhraseWindow]::GetForegroundWindow()
+                $pool=Get-ActiveProcessPool $script:sampleWindow
+                if($pool -eq 'wander'){return Get-PagePool $script:sampleWindow}
+                return $pool
+            }
+            if($kind -eq 'R'){
+                if($options.RandomJokes -and $options.AI -and !$options.Paused -and !$badSettings){return 'random'}
+                continue
+            }
+            $candidate=Get-PreferredPool $kind
+            if($candidate -and $candidate -notin 'hold','wander','panel'){return $candidate}
+        }catch{continue}
+    }
     return 'hold'
 }
 function Send-Frame([int]$op, [string]$json) {
@@ -5089,7 +5126,7 @@ while ($true) {
                 Update-ActivityTimeout $false
                 Wait-ForControl 2; continue
             }
-            $pool = Get-CurrentPool
+            $pool = Get-StatusPool
             $eligible=Test-EligibleActivity $pool
             if(!$eligible){$script:topicWindow=$null;Update-ActivityTimeout $false}
             if ($pool -eq 'panel') { $engineState='Panel in focus'; Wait-ForControl 2; continue }
@@ -5204,7 +5241,7 @@ while ($true) {
                 else{$script:sharedPage=$null}
                 $sentCount++
                 $aiCount++
-                $shownSource=if($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
+                $shownSource=if($randomJoke){'randomAI'}elseif($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
                 if($recapPage.Kick -and $theme -lt 0){$shownSource='kickAI'}
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'recapAI'){$shownSource=$shownSource.Replace('recapAI:','recapAICC:')}
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'local'){$shownSource='kickCC'}

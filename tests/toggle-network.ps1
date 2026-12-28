@@ -23,11 +23,12 @@ $null=New-Item -ItemType Directory $groqDir
 $fake='gsk_'+[guid]::NewGuid().ToString('N')
 [IO.File]::WriteAllText($groqKeyFile, [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::Unicode.GetBytes($fake),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)))
 $options=@{};Check (!(Start-GroqFree x x x x) -and ![EhkoGroqRequest]::Calls) noRequestsWithoutSetting
-$options=@{Groq=$false};Check (!(Start-GroqFree x x x x) -and ![EhkoGroqRequest]::Calls) noRequestsWhenDisabled;$options.Groq=$true;$null=Select-EhkoPhrase stream '' 11 -Clues 'final boss fight' -DeliveryChannel 'privatestreamer' -Game 'Chess'
+$options=@{Groq=$false};Check (!(Start-GroqFree x x x x) -and ![EhkoGroqRequest]::Calls) noRequestsWhenDisabled;$options.Groq=$true;$options.Personality='pirate';$activeHoliday=[EhkoHoliday]::Resolve('newyear',[datetime]::Today);$null=Select-EhkoPhrase stream '' 11 -Clues 'final boss fight' -DeliveryChannel 'privatestreamer' -Game 'Chess'
 Check ($batch.cloud -and [EhkoGroqRequest]::Payload -match 'final boss fight' -and [EhkoGroqRequest]::Payload -notmatch 'Private|gsk_') 'sanitized prompt'
+Check ([EhkoGroqRequest]::Payload -match 'nautical' -and [EhkoGroqRequest]::Payload -match 'countdown') 'Groq holiday prompt'
 Check ($batch.budget -eq 3 -and [EhkoGroqRequest]::Payload -match 'Write 3 distinct') 'request up to three'
 $slot=$batch.slot
-$lines=@('alpha','beta','gamma','delta','epsilon','theta','sigma','omega','mu','tau')|ForEach-Object {"Final boss fight demands a $_ refund."}
+$lines=@('alpha','beta','gamma','delta','epsilon','theta','sigma','omega','mu','tau')|ForEach-Object {"Midnight final boss fight demands a $_ refund."}
 $batch.cloud.Result.Result=@{choices=@(@{message=@{content=($lines -join [environment]::NewLine)}})}|ConvertTo-Json -Depth 6
 Update-EhkoBatch|Out-Null
 Check ($cache[$slot].Count -eq 3 -and !(Start-GroqFree x x x x) -and [EhkoGroqRequest]::Calls -eq 1) 'ignore extra results and avoid requests while full'
@@ -52,6 +53,12 @@ $batch.cloud.Code=503
 Update-EhkoBatch
 Check ($localCalls -eq 2) 'network failure'
 Check ((Get-Content $groqUsage -Raw) -notmatch 'gsk_|boss|Chess') 'usage file privacy'
+$groqWait=0;$cache.Clear();$batch=$null
+Write-GroqUsage @([datetime]::UtcNow.AddDays(-2).Ticks) 0
+$options.RatedJokes=$true
+$brief=New-RandomJokePrompt
+Check (Start-GroqFree $brief $brief '2|random||' '2|random||') 'random Groq request'
+Check ([EhkoGroqRequest]::Payload -match 'original standalone jokes' -and [EhkoGroqRequest]::Payload -match '60 characters' -and [EhkoGroqRequest]::Payload -match 'nautical') 'rated short Groq jokes'
 
 
 

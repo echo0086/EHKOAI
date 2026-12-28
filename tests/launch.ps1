@@ -7,7 +7,9 @@ $select=$source.Substring($source.IndexOf('    internal static DownloadInfo Sele
 $logic=$source.Substring($source.IndexOf('    static async Task CheckForUpdate'))
 $logic=$logic.Substring(0,$logic.IndexOf('            string folder='))+'            downloads++;'+$logic.Substring($logic.IndexOf('        }catch(Exception ex)'))
 $logic=$logic.Replace('MessageBox.Show(','Ask(').Replace('Assembly.GetExecutingAssembly().GetName().Version','new Version(2,3,2,0)')
+$select+=$source.Substring($source.IndexOf('    static Version declinedUpdate'),$source.IndexOf('    static async void UpdateApp')-$source.IndexOf('    static Version declinedUpdate'))
 $harness=@"
+    static string declinePath=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
     static bool exiting=false, offline=false, allow=false;
     static int prompts,downloads;
     static string version="v2.3.3";
@@ -26,7 +28,10 @@ $harness=@"
     public static void Test(){
         CheckForUpdate(true).Wait();
         if(prompts!=1||downloads!=0||!button.IsEnabled)throw new Exception("hidden decline");
-        window.IsVisible=true;allow=true;CheckForUpdate(true).Wait();
+        CheckForUpdate(true).Wait();
+        if(prompts!=1||downloads!=0)throw new Exception("repeated decline");
+        File.Delete(declinePath);
+        window.IsVisible=true;allow=true;CheckForUpdate(false).Wait();
         if(prompts!=2||downloads!=1)throw new Exception("approve");
         version="v2.3.2";CheckForUpdate(true).Wait();
         offline=true;CheckForUpdate(true).Wait();

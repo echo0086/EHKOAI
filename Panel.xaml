@@ -15,12 +15,13 @@
 <Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#ECF4FF"/><Setter Property="Background" Value="#19283E"/><Setter Property="Padding" Value="12,8"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="row" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="row" Property="Background" Value="#224B55"/></Trigger><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="#304764"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
 <Style TargetType="ComboBox"><Setter Property="Foreground" Value="White"/><Setter Property="Height" Value="39"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox"><Grid>
 <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" ClickMode="Press" Cursor="Hand"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="cb" Background="#0E1726" BorderThickness="1" BorderBrush="#394A64" CornerRadius="7"><Path Data="M0 0L5 5L10 0" Stroke="#B2C6DE" StrokeThickness="1.6" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="cb" Property="BorderBrush" Value="#52E2CF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
-<ContentPresenter Content="{TemplateBinding SelectionBoxItem}" Margin="12,0,34,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+<Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="10,0,30,0" VerticalAlignment="Center" IsHitTestVisible="False"><ContentPresenter Content="{TemplateBinding SelectionBoxItem}"/></Viewbox>
 <Popup x:Name="PART_Popup" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" Focusable="False"><Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Background="#19283E" BorderBrush="#394A64" BorderThickness="1" CornerRadius="7" Padding="3"><ScrollViewer MaxHeight="230"><ItemsPresenter/></ScrollViewer></Border></Popup>
 </Grid></ControlTemplate></Setter.Value></Setter></Style>
 </Window.Resources>
-<ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-<StackPanel Name="DashboardBody" Margin="26,7">
+<Grid Name="DashboardViewport">
+<Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
+<StackPanel Name="DashboardBody" Width="912" Margin="26,7">
 <Grid Margin="0,0,0,12">
 <StackPanel Orientation="Horizontal"><Image Name="Logo" Height="50" Width="50" Margin="0,0,13,0"><Image.Clip><RectangleGeometry Rect="0,0,50,50" RadiusX="13" RadiusY="13"/></Image.Clip></Image><StackPanel VerticalAlignment="Center"><TextBlock FontSize="24" FontWeight="Bold">EHKOAI<TextBlock.Foreground><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#64F9E7"/><GradientStop Color="#AEA5FF" Offset="1"/></LinearGradientBrush></TextBlock.Foreground></TextBlock><TextBlock Style="{StaticResource Note}"><Hyperlink Name="Website" Foreground="#94E6FF" ToolTip="Visit the EHKOAI website for setup help and downloads">manicformania.com</Hyperlink></TextBlock></StackPanel></StackPanel>
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Ellipse Name="Dot" Fill="#56E5C5" Width="8" Height="8" Margin="0,0,8,0"/><TextBlock Name="Status" Foreground="#C9DBED" Margin="0,0,18,0"/><Button Name="Pause" MinWidth="133" ToolTip="Keep your last Discord activity and stop updates until resumed">Pause updates</Button></StackPanel>
@@ -35,6 +36,7 @@
 <TextBlock Name="Phrase" FontSize="22" FontWeight="SemiBold" Margin="0,6,0,8" MinHeight="54" TextWrapping="Wrap"/>
 <TextBlock Name="Origin" Foreground="#BDCBDF" FontSize="13"/></StackPanel>
 </Grid></Border>
+<StackPanel Name="HomeView">
 <Border Name="StreamCard" Visibility="Collapsed" Style="{StaticResource Card}" Background="#191B32" BorderBrush="#443A67" Margin="0,8,0,0" Padding="22,8">
 <StackPanel>
 <DockPanel>
@@ -47,35 +49,56 @@
 <TextBlock Name="StreamMentions" Style="{StaticResource Note}" Margin="0,5,0,0"/>
 </StackPanel>
 </Border>
-<Border Style="{StaticResource Card}" Margin="0,8,0,8" Padding="22,7">
-<UniformGrid Rows="1" Columns="2">
-<StackPanel><TextBlock Style="{StaticResource Note}">AI phrases sent</TextBlock><TextBlock Name="Local" Foreground="#66E2D1" Style="{StaticResource Count}"/></StackPanel>
-<StackPanel><TextBlock Style="{StaticResource Note}">AI phrases cached</TextBlock><TextBlock Name="Cached" Foreground="#B8AEFF" Style="{StaticResource Count}"/></StackPanel>
-</UniformGrid></Border>
+<DockPanel Margin="4,12,4,12"><TextBlock Name="AIState" Foreground="#74DFD7" FontWeight="SemiBold"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><TextBlock Style="{StaticResource Note}">Sent</TextBlock><TextBlock Name="Local" FontWeight="SemiBold" Margin="7,0,22,0"/><TextBlock Style="{StaticResource Note}">Cached</TextBlock><TextBlock Name="Cached" FontWeight="SemiBold" Margin="7,0,0,0"/></StackPanel></DockPanel>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1.08*"/></Grid.ColumnDefinitions>
 <Border Style="{StaticResource Card}"><StackPanel>
-<TextBlock FontSize="18" FontWeight="SemiBold" Margin="0,0,0,10">Activity tracking</TextBlock>
+<TextBlock FontSize="18" FontWeight="SemiBold">Activity priority</TextBlock>
+<TextBlock Style="{StaticResource Note}" Margin="0,4,0,9">Drag to reorder. The first available source wins.</TextBlock>
+<StackPanel Name="PriorityList"/>
+</StackPanel></Border>
+<Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
+<TextBlock FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12">Status style</TextBlock>
+<Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel>
+<TextBlock Style="{StaticResource Name}" Margin="0,0,0,5">Update interval</TextBlock>
+<ComboBox Name="Frequency" AutomationProperties.Name="Update interval" ToolTip="Applies when an eligible window has focus."/>
+</StackPanel><StackPanel Grid.Column="2">
+<TextBlock Style="{StaticResource Name}" Margin="0,0,0,5">Phrase specificity</TextBlock>
+<ComboBox Name="Specificity" AutomationProperties.Name="Phrase specificity" ToolTip="Spot on can share up to four words from a public video or stream title on Discord."/>
+</StackPanel></Grid>
+<TextBlock Name="Example" Style="{StaticResource Note}" Margin="0,5,0,0"/>
+<Grid Margin="0,9,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions><StackPanel>
+<TextBlock Style="{StaticResource Name}" Margin="0,0,0,5" TextWrapping="Wrap">U.S. holiday theme</TextBlock>
+<ComboBox Name="Holiday" AutomationProperties.Name="U.S. holiday theme" ToolTip="Auto uses the next holiday on your local calendar, including today."/>
+</StackPanel><StackPanel Grid.Column="2">
+<TextBlock Style="{StaticResource Name}" Margin="0,0,0,5" TextWrapping="Wrap">Personality &amp; style</TextBlock>
+<ComboBox Name="Personality" AutomationProperties.Name="Personality and style"/>
+</StackPanel></Grid>
+<TextBlock Name="HolidayHint" Style="{StaticResource Note}" Margin="0,5,0,0"/>
+<Border Background="#2B394E" Height="1" Margin="0,12,0,10"/>
+<Grid Margin="0,0,0,10" ToolTip="Random jokes use topics and formats from highly scored Reddit jokes in an offline index. The AI writes original lines up to 60 characters."><CheckBox Name="RatedJokes" HorizontalAlignment="Right" AutomationProperties.Name="Top-rated joke inspiration"/><TextBlock Style="{StaticResource Name}" Margin="0,0,58,0">Top-rated joke inspiration</TextBlock></Grid>
+<Grid Margin="0,0,0,0"><CheckBox Name="Rolling" HorizontalAlignment="Right" AutomationProperties.Name="Roll long statuses"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Roll long statuses</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Cycle short sections in Discord every 5 seconds.</TextBlock></StackPanel></Grid>
+</StackPanel></Border>
+</Grid>
+</StackPanel>
+<StackPanel Name="SettingsView" Visibility="Collapsed" Margin="0,14,0,0">
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1.08*"/></Grid.ColumnDefinitions>
+<Border Style="{StaticResource Card}"><StackPanel>
+<TextBlock FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12">Activity tracking</TextBlock>
 <TextBlock Style="{StaticResource Name}" Margin="0,0,0,5">Monitor</TextBlock>
 <ComboBox Name="Display" AutomationProperties.Name="Monitor"/>
 <TextBlock Name="DisplayHint" Style="{StaticResource Note}" Margin="0,5,0,9"/>
-<TextBlock Style="{StaticResource Name}" Margin="0,0,0,5">Update interval</TextBlock>
-<ComboBox Name="Frequency" AutomationProperties.Name="Update interval" ToolTip="Applies when an eligible window has focus."/>
-<TextBlock Style="{StaticResource Name}" Margin="0,9,0,5">Phrase specificity</TextBlock>
-<ComboBox Name="Specificity" AutomationProperties.Name="Phrase specificity" ToolTip="Spot on can share up to four words from a public video or stream title on Discord."/>
-<TextBlock Name="Example" Style="{StaticResource Note}" Margin="0,5,0,0"/>
+<Border Background="#2B394E" Height="1"/>
+<Grid Margin="0,8,0,0"><CheckBox Name="Titles" HorizontalAlignment="Right" AutomationProperties.Name="Use public page titles"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Use public page titles</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Match public pages and look up fullscreen games.</TextBlock></StackPanel></Grid>
+<Border Background="#2B394E" Height="1" Margin="0,8,0,0"/>
 <Grid Margin="0,10,0,0" ToolTip="Enable Live Caption in Chrome → Settings → Accessibility. Keep one audible tab selected in a non-minimized Chrome window on the chosen display. You can work in another window. Only recognized topic labels may reach Discord or Groq."><CheckBox Name="ChromeCC" HorizontalAlignment="Right" AutomationProperties.Name="Use Chrome Live Caption"/><StackPanel Margin="0,0,55,0"><TextBlock Style="{StaticResource Name}">Use Chrome Live Caption</TextBlock><TextBlock Name="ChromeHint" Style="{StaticResource Note}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/></StackPanel></Grid>
 </StackPanel></Border>
 <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
-<Grid Margin="0,0,0,10"><TextBlock FontSize="18" FontWeight="SemiBold">Phrase settings</TextBlock><TextBlock Name="AIState" FontSize="12" Foreground="#74DFD7" HorizontalAlignment="Right"/></Grid>
+<TextBlock FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12">AI generation &amp; limits</TextBlock>
 <Grid Margin="0,5,0,12"><CheckBox Name="AI" HorizontalAlignment="Right" AutomationProperties.Name="AI generation"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">AI generation</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Turn off to stop generating new Discord statuses.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,12"><CheckBox Name="Groq" HorizontalAlignment="Right" AutomationProperties.Name="Groq AI" ToolTip="Send screened topics to Groq. Turn off for local Qwen only. Your saved key stays encrypted."/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Groq AI</TextBlock><TextBlock Name="GroqHint" Style="{StaticResource Note}" Margin="0,3,0,0">Use Groq first and local Qwen at the free limit.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,8"><CheckBox Name="Games" HorizontalAlignment="Right" AutomationProperties.Name="Pause AI during games"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Pause AI during games</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Pause new statuses during recognized games or full-screen apps.</TextBlock></StackPanel></Grid>
-<Border Background="#2B394E" Height="1"/>
-<Grid Margin="0,8,0,0"><CheckBox Name="Titles" HorizontalAlignment="Right" AutomationProperties.Name="Use public page titles"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Use public page titles</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Match public pages and look up fullscreen games.</TextBlock></StackPanel></Grid>
-<Border Background="#2B394E" Height="1" Margin="0,8,0,0"/>
-<Grid Margin="0,8,0,0"><CheckBox Name="Rolling" HorizontalAlignment="Right" AutomationProperties.Name="Roll long statuses"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Roll long statuses</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Cycle short sections in Discord every 5 seconds.</TextBlock></StackPanel></Grid>
 </StackPanel></Border>
 </Grid>
 <Border Style="{StaticResource Card}" Margin="0,8,0,0" Padding="20,8">
@@ -84,15 +107,18 @@
 <Border Grid.Column="1" Background="#2B394E" Width="1"/>
 <Grid Grid.Column="2"><CheckBox Name="Startup" HorizontalAlignment="Right" AutomationProperties.Name="Start with Windows"/><StackPanel Margin="0,0,57,0"><TextBlock Style="{StaticResource Name}">Start with Windows</TextBlock><TextBlock Name="StartupHint" Style="{StaticResource Note}" Margin="0,3,0,0">Start in the background at sign-in.</TextBlock></StackPanel></Grid>
 </Grid></Border>
+<StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+<Button Name="Update" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Check GitHub for updates. You choose whether to install and restart.">Update</Button>
+<Button Name="GetDiscord" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Download Discord desktop from discord.com. Open it and sign in to show your activity.">Get Discord ↗</Button>
+<Button Name="Reset" Grid.Column="2" Padding="13,6" FontSize="13" ToolTip="Restore activity defaults. Leave tray and Windows startup unchanged.">Restore defaults</Button>
+</StackPanel></StackPanel>
 <Grid Margin="1,12,1,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <TextBlock Name="Footer" Style="{StaticResource Note}" HorizontalAlignment="Left" Margin="0,0,12,0"/>
 <StackPanel Grid.Column="1" Orientation="Horizontal">
-<Button Name="Update" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Check GitHub for updates. You choose whether to install and restart.">Update</Button>
 <Button Name="ChatRecap" Background="#473181" BorderBrush="#8664C6" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Manage Twitch and Kick channels, recaps and Discord sharing">Stream recaps</Button>
-<Button Name="GetDiscord" Padding="13,6" Margin="0,0,9,0" FontSize="13" ToolTip="Download Discord desktop from discord.com. Open it and sign in to show your activity.">Get Discord ↗</Button>
 </StackPanel>
-<Button Name="Reset" Grid.Column="2" Padding="13,6" FontSize="13" ToolTip="Restore activity defaults. Leave tray and Windows startup unchanged.">Restore defaults</Button></Grid>
-</StackPanel></ScrollViewer>
+<Button Name="SettingsButton" Grid.Column="2" Padding="16,6">Settings</Button></Grid>
+</StackPanel></Viewbox></Grid>
 </Window>
 
 

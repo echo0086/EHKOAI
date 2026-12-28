@@ -300,22 +300,118 @@ public sealed class EhkoRecap : IDisposable {
     }
 }
 
+public sealed class EhkoStyle {
+    public readonly string Id,Label,Instruction;
+    EhkoStyle(string id,string label,string instruction){Id=id;Label=label;Instruction=instruction;}
+    public override string ToString(){return Label;}
+    public static readonly EhkoStyle[] Choices={
+        new EhkoStyle("default","Default",""),
+        new EhkoStyle("shuffle","Shuffle","Pick a different voice for each batch."),
+        new EhkoStyle("deadpan","Deadpan","Describe the absurdity as a completely ordinary fact."),
+        new EhkoStyle("dad","Dad jokes","Build the punchline around a groan-worthy pun."),
+        new EhkoStyle("sarcastic","Sarcastic","Use playful sarcasm about the situation, never the person."),
+        new EhkoStyle("wholesome","Wholesome","Find a sweet, encouraging twist in a small mishap."),
+        new EhkoStyle("grumpy","Grumpy critic","Complain about a tiny inconvenience with exaggerated seriousness."),
+        new EhkoStyle("chaos","Chaos gremlin","Use mischievous absurdity and a surprising comparison."),
+        new EhkoStyle("hype","Hype coach","Cheer for an ordinary detail like a championship win."),
+        new EhkoStyle("pirate","Pirate","Use playful pirate slang and nautical wordplay."),
+        new EhkoStyle("noir","Film noir","Sound like a weary detective investigating a tiny mystery."),
+        new EhkoStyle("wizard","Wizard","Describe an ordinary problem as a magical mishap."),
+        new EhkoStyle("robot","Robot","Use overly literal robot logic for comic effect."),
+        new EhkoStyle("sport","Sportscaster","Use excited sports commentary without inventing a result."),
+        new EhkoStyle("news","News anchor","Report a trivial detail as a breaking news headline."),
+        new EhkoStyle("nature","Nature narrator","Observe everyday behavior like a wildlife documentary."),
+        new EhkoStyle("space","Space captain","Use starship command language and cosmic comparisons."),
+        new EhkoStyle("retro","Retro arcade","Use arcade slang about high scores, extra lives or coins.")
+    };
+    public static EhkoStyle Find(string id){return Array.Find(Choices,s=>s.Id==id);}
+}
+public sealed class EhkoHoliday {
+    public readonly string Id,Label,Words;
+    readonly Func<int,DateTime> date;
+    EhkoHoliday(string id,string label,string words,Func<int,DateTime> date){
+        Id=id;Label=label;Words=words;this.date=date;
+    }
+    static DateTime Weekday(int year,int month,DayOfWeek day,int week){
+        var first=new DateTime(year,month,1);
+        return first.AddDays(((int)day-(int)first.DayOfWeek+7)%7+7*(week-1));
+    }
+    // Gregorian Easter (Meeus/Jones/Butcher).
+    static DateTime Easter(int y){
+        int a=y%19,b=y/100,c=y%100,d=b/4,e=b%4,f=(b+8)/25,g=(b-f+1)/3;
+        int h=(19*a+b-d-g+15)%30,i=c/4,k=c%4,l=(32+2*e+2*i-h-k)%7;
+        int m=(a+11*h+22*l)/451,n=h+l-7*m+114;
+        return new DateTime(y,n/31,n%31+1);
+    }
+    public static readonly EhkoHoliday[] Choices={
+        new EhkoHoliday("off","Off","",null),
+        new EhkoHoliday("auto","Auto · Next","",null),
+        new EhkoHoliday("newyear","New Year's Day","countdown|resolution|midnight",y=>new DateTime(y,1,1)),
+        new EhkoHoliday("mlk","MLK Day","community service|day of service|volunteer",y=>Weekday(y,1,DayOfWeek.Monday,3)),
+        new EhkoHoliday("valentine","Valentine's Day","valentine|roses|cupid",y=>new DateTime(y,2,14)),
+        new EhkoHoliday("presidents","Presidents' Day","presidential|president|white house",y=>Weekday(y,2,DayOfWeek.Monday,3)),
+        new EhkoHoliday("patrick","St. Patrick's Day","shamrock|leprechaun|clover",y=>new DateTime(y,3,17)),
+        new EhkoHoliday("easter","Easter","easter egg|egg hunt|easter bunny",Easter),
+        new EhkoHoliday("mothers","Mother's Day","mother's day|mom|mother",y=>Weekday(y,5,DayOfWeek.Sunday,2)),
+        new EhkoHoliday("memorial","Memorial Day","memorial day|remembrance|tribute",y=>new DateTime(y,5,31).AddDays(-(((int)new DateTime(y,5,31).DayOfWeek+6)%7))),
+        new EhkoHoliday("juneteenth","Juneteenth","juneteenth|freedom day",y=>new DateTime(y,6,19)),
+        new EhkoHoliday("fathers","Father's Day","dad joke|father's day|dad",y=>Weekday(y,6,DayOfWeek.Sunday,3)),
+        new EhkoHoliday("fourth","Fourth of July","fireworks|fourth of july|sparklers",y=>new DateTime(y,7,4)),
+        new EhkoHoliday("labor","Labor Day","labor day|long weekend|day off",y=>Weekday(y,9,DayOfWeek.Monday,1)),
+        new EhkoHoliday("halloween","Halloween","halloween|pumpkin|trick or treat",y=>new DateTime(y,10,31)),
+        new EhkoHoliday("veterans","Veterans Day","veterans day|salute|tribute",y=>new DateTime(y,11,11)),
+        new EhkoHoliday("thanksgiving","Thanksgiving","turkey|thanksgiving|pumpkin pie",y=>Weekday(y,11,DayOfWeek.Thursday,4)),
+        new EhkoHoliday("christmas","Christmas","santa|christmas|reindeer",y=>new DateTime(y,12,25))
+    };
+    public override string ToString(){return Label;}
+    public static EhkoHoliday Resolve(string id,DateTime today){
+        if(id=="auto"){
+            // Some holidays can fall on the same date or change order.
+            EhkoHoliday best=Choices[2];
+            DateTime nearest=DateTime.MaxValue;
+            foreach(var item in Choices){
+                if(item.date==null)continue;
+                DateTime day=item.date(today.Year);
+                if(day>=today.Date && day<nearest){nearest=day;best=item;}
+            }
+            return best;
+        }
+        return Array.Find(Choices,h=>h.Id==id && h.date!=null);
+    }
+}
 public sealed class EhkoSettings {
     public string Display="primary";
-    public bool AI=true, Groq=true, Paused=false, GamePause=false, Titles=true, ChromeCC=false, Rolling=true;
+    public bool AI=true, Groq=true, Paused=false, GamePause=false, Titles=true, ChromeCC=false, Rolling=true, RandomJokes=true, RatedJokes=true;
     public int Interval=30;
+    public const string DefaultPriority="GKTYR";
+    public string Priority=DefaultPriority;
+    public string Holiday="off",Personality="default";
     public static string FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EHKOAI","settings.ini");
     public static bool IsDisplay(string d) {
         return d=="primary" || d=="all" || System.Text.RegularExpressions.Regex.IsMatch(d,@"^\\\\\.\\DISPLAY[0-9]+$");
     }
-    public string Code { get { return String.Join("|",Display,AI,Paused,GamePause,Titles,Interval)+(!Rolling?"|"+Groq+"|"+ChromeCC+"|False":ChromeCC?"|"+Groq+"|True":Groq?"":"|False"); } }
+    public string Code { get {
+        string core=String.Join("|",Display,AI,Paused,GamePause,Titles,Interval);
+        if(!RatedJokes)return String.Join("|",core,Groq,ChromeCC,Rolling,Holiday,Personality,RandomJokes,Priority,RatedJokes);
+        if(Priority!=DefaultPriority)return String.Join("|",core,Groq,ChromeCC,Rolling,Holiday,Personality,RandomJokes,Priority);
+        if(!RandomJokes)return String.Join("|",core,Groq,ChromeCC,Rolling,Holiday,Personality,RandomJokes);
+        if(Holiday!="off" || Personality!="default")return String.Join("|",core,Groq,ChromeCC,Rolling,Holiday,Personality);
+        if(!Rolling)return String.Join("|",core,Groq,ChromeCC,Rolling);
+        if(ChromeCC)return String.Join("|",core,Groq,ChromeCC);
+        return Groq?core:core+"|False";
+    } }
     public static EhkoSettings Load(){
         if(!File.Exists(FileName)) return new EhkoSettings();
         string[] a=File.ReadAllText(FileName).Trim().Split('|');
-        if((a.Length!=6 && a.Length!=7 && a.Length!=8 && a.Length!=9) || !IsDisplay(a[0])) throw new InvalidDataException();
+        if((a.Length<6 || a.Length>14) || !IsDisplay(a[0])) throw new InvalidDataException();
+        string priority=a.Length>=13?a[12]:DefaultPriority;
+        if(priority.Length!=DefaultPriority.Length || !Array.TrueForAll(DefaultPriority.ToCharArray(),c=>priority.IndexOf(c)>=0))throw new InvalidDataException();
+        string holiday=a.Length>=10?a[9]:"off",personality=a.Length>=11?a[10]:"default";
+        if(EhkoStyle.Find(personality)==null)throw new InvalidDataException();
+        if(!Array.Exists(EhkoHoliday.Choices,h=>h.Id==holiday))throw new InvalidDataException();
         int n=int.Parse(a[5]);
         if(n!=15&&n!=30&&n!=60&&n!=120&&n!=300) throw new InvalidDataException();
-        return new EhkoSettings{Display=a[0],AI=bool.Parse(a[1]),Paused=bool.Parse(a[2]),GamePause=bool.Parse(a[3]),Titles=bool.Parse(a[4]),Interval=n,Groq=a.Length==6||bool.Parse(a[6]),ChromeCC=a.Length>=8&&bool.Parse(a[7]),Rolling=a.Length<9||bool.Parse(a[8])};
+        return new EhkoSettings{Display=a[0],AI=bool.Parse(a[1]),Paused=bool.Parse(a[2]),GamePause=bool.Parse(a[3]),Titles=bool.Parse(a[4]),Interval=n,Groq=a.Length==6||bool.Parse(a[6]),ChromeCC=a.Length>=8&&bool.Parse(a[7]),Rolling=a.Length<9||bool.Parse(a[8]),Holiday=holiday,Personality=personality,Priority=priority,RatedJokes=a.Length<14||bool.Parse(a[13]),RandomJokes=a.Length<12||bool.Parse(a[11])};
     }
     public void Save(){
         Directory.CreateDirectory(Path.GetDirectoryName(FileName));

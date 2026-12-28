@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.5.7.0")]
+[assembly:AssemblyVersion("2.5.8.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -25,7 +25,7 @@ partial class PanelApp {
     static Mutex panelLock;
     static Window window;
     static EhkoSettings settings;
-    static ComboBox displays,frequency,specificity;
+    static ComboBox displays,frequency,specificity,holiday,personality;
     static readonly string[] examples={"One more video. Allegedly.","One video away from buying an anvil.","\"Rusty power hammer\" - My neighbors vetoed it."};
     static void SetupSpecificity(){
         specificity=Find<ComboBox>("Specificity");
@@ -50,7 +50,7 @@ partial class PanelApp {
             Refresh();
         };
     }
-    static CheckBox ai,groq,games,titles,chromeCC,rolling;
+    static CheckBox ai,groq,games,titles,chromeCC,rolling,randomJokes,ratedJokes;
     static Process groqSetup;
     static bool HasGroqKey(){return File.Exists(Path.Combine(Path.GetDirectoryName(EhkoSettings.FileName),"groq-free.dpapi"));}
     static void ChangeGroq(){
@@ -118,11 +118,99 @@ partial class PanelApp {
         displays.SelectedIndex=items.IndexOf(settings.Display);
         editing=was;
     }
+    static StackPanel priorityList;
+    static readonly TextBlock[] sourceLabels=new TextBlock[EhkoSettings.DefaultPriority.Length];
+    static int dragging=-1, target=-1;
+    static string MoveSource(string order,int from,int to){
+        return order.Remove(from,1).Insert(to,order[from].ToString());
+    }
+    static void DrawPriority(){
+        var order=dragging<0?settings.Priority:MoveSource(settings.Priority,dragging,target);
+        for(int i=0;i<sourceLabels.Length;i++){
+            string label=order[i]=='G'?"Games":order[i]=='K'?"Kick":order[i]=='T'?"Twitch":order[i]=='Y'?"YouTube":"Random jokes";
+            if(order[i]=='R'){
+                var line=(DockPanel)sourceLabels[i].Parent;
+                if(randomJokes.Parent!=line){
+                    if(randomJokes.Parent!=null)((DockPanel)randomJokes.Parent).Children.Remove(randomJokes);
+                    line.Children.Insert(1,randomJokes);
+                }
+            }
+            sourceLabels[i].Text=label;
+            var row=(Border)priorityList.Children[i];
+            System.Windows.Automation.AutomationProperties.SetName(row,label+", priority "+(i+1));
+            row.Background=Ink(i==target?"#205059":"#1B2A3E");
+            row.BorderBrush=Ink(i==target||row.IsKeyboardFocused?"#52E2CF":"#2A3B51");
+        }
+    }
+    static void FinishDrag(bool commit){
+        if(dragging<0)return;
+        int from=dragging,to=target;
+        dragging=target=-1;
+        priorityList.ReleaseMouseCapture();
+        if(commit && from!=to){
+            settings.Priority=MoveSource(settings.Priority,from,to);
+            Save();
+            priorityList.Children[to].Focus();
+        }
+        DrawPriority();
+    }
+    static void SetupPriority(){
+        priorityList=Find<StackPanel>("PriorityList");
+        randomJokes=new CheckBox{Margin=new Thickness(0,0,15,0),ToolTip="When enabled, jokes take priority over all rows below this one."};
+        DockPanel.SetDock(randomJokes,Dock.Right);
+        System.Windows.Automation.AutomationProperties.SetName(randomJokes,"Enable random jokes");
+        for(int i=0;i<sourceLabels.Length;i++){
+            int index=i;
+            var row=new Border{Height=41,Margin=new Thickness(0,2,0,2),CornerRadius=new CornerRadius(7),BorderThickness=new Thickness(1),
+                Focusable=true,Cursor=System.Windows.Input.Cursors.SizeNS,ToolTip="Drag up or down, or focus and use the arrow keys."};
+            var line=new DockPanel{Margin=new Thickness(13,0,13,0)};
+            var handle=new TextBlock{Text="⠿",FontFamily=new FontFamily("Segoe UI Symbol"),FontSize=20,Foreground=Ink("#9AB4CC")};
+            DockPanel.SetDock(handle,Dock.Right);
+            line.Children.Add(handle);
+            line.Children.Add(new TextBlock{Text=(i+1).ToString("00"),Foreground=Ink("#72EFDD"),Width=38,FontSize=13});
+            sourceLabels[i]=new TextBlock{FontSize=15,FontWeight=FontWeights.SemiBold};
+            line.Children.Add(sourceLabels[i]);row.Child=line;
+            priorityList.Children.Add(row);
+            row.MouseLeftButtonDown+=(s,e)=>{
+                if(randomJokes.IsMouseOver)return;
+                row.Focus();
+                if(priorityList.CaptureMouse()){dragging=target=index;DrawPriority();e.Handled=true;}
+            };
+            row.IsKeyboardFocusedChanged+=(s,e)=>DrawPriority();
+            row.KeyDown+=(s,e)=>{
+                if(e.Key==System.Windows.Input.Key.Escape){FinishDrag(false);return;}
+                if(dragging>=0)return;
+                int delta=e.Key==System.Windows.Input.Key.Up?-1:e.Key==System.Windows.Input.Key.Down?1:0;
+                if(delta==0)return;
+                e.Handled=true;
+                if(index+delta<0||index+delta>=sourceLabels.Length)return;
+                dragging=index;target=index+delta;FinishDrag(true);
+            };
+        }
+        priorityList.MouseMove+=(s,e)=>{
+            if(dragging<0)return;
+            int next=Math.Max(0,Math.Min(sourceLabels.Length-1,(int)(sourceLabels.Length*e.GetPosition(priorityList).Y/priorityList.ActualHeight)));
+            if(next!=target){target=next;DrawPriority();}
+        };
+        priorityList.MouseLeftButtonUp+=(s,e)=>FinishDrag(true);
+        priorityList.LostMouseCapture+=(s,e)=>FinishDrag(false);
+        var button=Find<Button>("SettingsButton");
+        button.Click+=(s,e)=>{
+            var home=Find<StackPanel>("HomeView");
+            bool open=home.Visibility==Visibility.Visible;
+            home.Visibility=open?Visibility.Collapsed:Visibility.Visible;
+            Find<StackPanel>("SettingsView").Visibility=open?Visibility.Visible:Visibility.Collapsed;
+            button.Content=open?"Back to dashboard":"Settings";
+        };
+    }
     static void SyncControls(){
+        DrawPriority();
         editing=true;
         UpdateDisplays();
+        personality.SelectedItem=EhkoStyle.Find(settings.Personality);
+        holiday.SelectedItem=Array.Find(EhkoHoliday.Choices,h=>h.Id==settings.Holiday);
         frequency.SelectedIndex=Array.IndexOf(seconds,settings.Interval);
-        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;chromeCC.IsChecked=settings.ChromeCC;rolling.IsChecked=settings.Rolling;
+        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;chromeCC.IsChecked=settings.ChromeCC;rolling.IsChecked=settings.Rolling;randomJokes.IsChecked=settings.RandomJokes;ratedJokes.IsChecked=settings.RatedJokes;
         editing=false;
         Hints();
     }
@@ -130,6 +218,9 @@ partial class PanelApp {
         pause.Content=settings.Paused?"Resume updates":"Pause updates";
         pause.ToolTip=settings.Paused?"Continue posting on the selected display.":"Freeze the current activity until you resume.";
         games.IsEnabled=settings.AI;
+        ratedJokes.IsEnabled=settings.AI && settings.RandomJokes;
+        var style=EhkoStyle.Find(settings.Personality);
+        personality.ToolTip=style.Instruction==""?"Let the AI vary its style.":style.Instruction;
         bool keyed=HasGroqKey();
         groq.IsEnabled=settings.AI && groqSetup==null;
         groq.IsChecked=settings.Groq && keyed;
@@ -137,9 +228,11 @@ partial class PanelApp {
         Label("DisplayHint",settings.Display=="all"?"Fullscreen games and streams on any display.":"Fullscreen games and streams on this display.");
     }
     static void Save(){
-        if(editing||displays.SelectedIndex<0||frequency.SelectedIndex<0)return;
+        if(editing||displays.SelectedIndex<0||frequency.SelectedIndex<0||holiday.SelectedIndex<0||personality.SelectedIndex<0)return;
+        settings.Personality=((EhkoStyle)personality.SelectedItem).Id;
+        settings.Holiday=((EhkoHoliday)holiday.SelectedItem).Id;
         settings.Display=names[displays.SelectedIndex];settings.Interval=seconds[frequency.SelectedIndex];
-        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;settings.ChromeCC=chromeCC.IsChecked==true;settings.Rolling=rolling.IsChecked==true;
+        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;settings.ChromeCC=chromeCC.IsChecked==true;settings.Rolling=rolling.IsChecked==true;settings.RandomJokes=randomJokes.IsChecked==true;settings.RatedJokes=ratedJokes.IsChecked==true;
         try{settings.Save();saved=DateTime.Now;problem="";}
         catch{problem="Could not save. Check folder access.";try{settings=EhkoSettings.Load();SyncControls();}catch{}}
         Hints();Refresh();
@@ -159,11 +252,14 @@ partial class PanelApp {
             bar.Opacity=0.92;
             Canvas.SetLeft(bar,6+i*7.3);Canvas.SetTop(bar,47-heights[i]/2.0);canvas.Children.Add(bar);
         }
+        personality=Find<ComboBox>("Personality");personality.ItemsSource=EhkoStyle.Choices;
+        holiday=Find<ComboBox>("Holiday");holiday.ItemsSource=EhkoHoliday.Choices;
         displays=Find<ComboBox>("Display");frequency=Find<ComboBox>("Frequency");
-        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");chromeCC=Find<CheckBox>("ChromeCC");rolling=Find<CheckBox>("Rolling");
+        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");chromeCC=Find<CheckBox>("ChromeCC");rolling=Find<CheckBox>("Rolling");ratedJokes=Find<CheckBox>("RatedJokes");
         pause=Find<Button>("Pause");reset=Find<Button>("Reset");
         foreach(var sec in seconds)frequency.Items.Add(sec<60?sec+" seconds":sec==60?"1 minute":sec/60+" minutes");
         try{settings=EhkoSettings.Load();}catch{settings=new EhkoSettings{Paused=true};problem="Invalid settings. Restore defaults to repair.";}
+        SetupPriority();
         SyncControls();
         SetupSpecificity();
         Find<Button>("Update").Click+=UpdateApp;
@@ -179,29 +275,71 @@ partial class PanelApp {
             catch{MessageBox.Show(window,"Open https://discord.com/download in your browser to get Discord desktop.","Get Discord");}
         };
         displays.SelectionChanged+=(a,b)=>Save();
+        personality.SelectionChanged+=(a,b)=>Save();
+        holiday.SelectionChanged+=(a,b)=>Save();
         frequency.SelectionChanged+=(a,b)=>Save();
         groq.Click+=(a,b)=>ChangeGroq();
-        foreach(var cb in new[]{ai,games,titles,chromeCC,rolling})cb.Click+=(a,b)=>Save();
+        foreach(var cb in new[]{ai,games,titles,chromeCC,rolling,randomJokes,ratedJokes})cb.Click+=(a,b)=>Save();
         pause.Click+=(a,b)=>{
             if(!EhkoBridge.Running()&&(DateTime.Now-opened).TotalSeconds>9){try{LaunchWorker();problem="";}catch{problem="Could not start the rotator.";}Refresh();return;}
             settings.Paused=!settings.Paused;Save();
         };
         reset.Click+=(a,b)=>{settings=new EhkoSettings{Groq=settings.Groq,Paused=settings.Paused && problem==""};SyncControls();Save();specificity.SelectedIndex=1;};
-        window.SourceInitialized+=(a,b)=>{int dark=1;DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(window).Handle,20,ref dark,4);};
-        var area=SystemParameters.WorkArea;
-        window.MaxHeight=area.Height;
-        window.Width=Math.Min(window.Width,area.Width);
-        window.SizeChanged+=(sender,args)=>{
-            if(!window.IsVisible || window.WindowState!=WindowState.Normal || window.SizeToContent!=SizeToContent.Height)return;
+        var viewport=Find<Grid>("DashboardViewport");
+        var body=Find<StackPanel>("DashboardBody");
+        viewport.SizeChanged+=(s,e)=>{
+            if(e.WidthChanged && e.NewSize.Width>0)
+                body.Width=Math.Max(864,Math.Floor(e.NewSize.Width))-body.Margin.Left-body.Margin.Right;
+        };
+        window.SourceInitialized+=(a,b)=>{
+            int dark=1;
+            var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            DwmSetWindowAttribute(handle,20,ref dark,4);
+            System.Windows.Interop.HwndSource.FromHwnd(handle).AddHook(WatchMonitor);
+        };
+        window.Loaded+=(s,e)=>QueueFit();
+        window.IsVisibleChanged+=(s,e)=>QueueFit();
+        window.StateChanged+=(s,e)=>QueueFit();
+        window.SizeChanged+=(s,e)=>QueueFit();
+        body.SizeChanged+=(s,e)=>QueueFit();
+        window.MaxHeight=SystemParameters.WorkArea.Height;
+        window.Width=Math.Min(window.Width,SystemParameters.WorkArea.Width);
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct FrameBounds {public int Left,Top,Right,Bottom;}
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out FrameBounds frame);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
+    static bool sizing,fitPending;
+    static IntPtr WatchMonitor(IntPtr hwnd,int message,IntPtr w,IntPtr l,ref bool handled){
+        if(message==0x231)sizing=true; // WM_ENTERSIZEMOVE
+        if(message==0x232)sizing=false;
+        if(message==0x232 || message==0x02E0 || message==0x007E || message==0x001A)QueueFit();
+        return IntPtr.Zero;
+    }
+    static void QueueFit(){
+        if(fitPending || sizing || !window.IsVisible)return;
+        fitPending=true;
+        window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(delegate{
+            fitPending=false;
+            if(sizing || !window.IsVisible || window.WindowState!=WindowState.Normal)return;
             var source=PresentationSource.FromVisual(window);
             if(source==null || source.CompositionTarget==null)return;
-            var monitor=Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(window).Handle);
-            var work=monitor.WorkingArea;
-            double scale=source.CompositionTarget.TransformToDevice.M22;
-            double bottom=window.PointToScreen(new Point(0,((FrameworkElement)window.Content).ActualHeight)).Y;
-            double over=bottom+SystemParameters.ResizeFrameHorizontalBorderHeight*scale-work.Bottom;
-            if(over>0 && !Double.IsNaN(window.Top))window.Top-=Math.Ceiling(over/scale);
-        };
+            var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            var work=Screen.FromHandle(handle).WorkingArea;
+            var dpi=source.CompositionTarget.TransformToDevice;
+            double width=Math.Floor(work.Width/dpi.M11),height=Math.Floor(work.Height/dpi.M22);
+            window.MinWidth=Math.Min(720,width);
+            window.MinHeight=Math.Min(530,height);
+            window.MaxHeight=height;
+            if(window.Width>width)window.Width=width;
+            // WPF switches to manual sizing after an edge drag or Windows snap.
+            if(window.SizeToContent!=SizeToContent.Height)window.SizeToContent=SizeToContent.Height;
+            FrameBounds frame;
+            if(!GetWindowRect(handle,out frame))return;
+            int x=Math.Max(work.Left,Math.Min(frame.Left,work.Right-(frame.Right-frame.Left)));
+            int y=Math.Max(work.Top,Math.Min(frame.Top,work.Bottom-(frame.Bottom-frame.Top)));
+            if(x!=frame.Left || y!=frame.Top)SetWindowPos(handle,IntPtr.Zero,x,y,0,0,0x0015);
+        }));
     }
     static void Refresh(){
         UpdateBadges();
@@ -210,6 +348,8 @@ partial class PanelApp {
     }
     static void Draw(string[] info){
         bool online=info!=null;
+        var theme=EhkoHoliday.Resolve(settings.Holiday,DateTime.Today);
+        Label("HolidayHint",theme==null?"No holiday theme.":settings.Holiday=="auto"?"Current theme · "+theme.Label:"Keep this theme until changed.");
         Label("ChromeHint",!settings.ChromeCC?"Only caption source for Kick, Twitch and YouTube.":!settings.Titles||!settings.AI?"Requires public page titles and AI generation.":specificity.SelectedIndex==0?"Choose Balanced or Spot on to use captions.":settings.Paused?"Paused":online&&info.Length>21&&info[21]!=""?"Chrome topic · "+info[21]:online&&info.Length>25&&info[25]!=""?(info[25]=="Connected"?"Connected · Listening for topics":info[25]):"Waiting for Chrome Live Caption.");
         string note="Settings save automatically.";
         if(!online){
@@ -234,7 +374,7 @@ partial class PanelApp {
                 Label("Origin","Focus an eligible app on the selected display.");
             }else{
                 Label("Phrase",info[9]);
-                Label("Origin",(info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recapAI:")?"Twitch recap + AI":"AI")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime+(info.Length>24&&info[23]!=""?"   ·   Sent part "+(int.Parse(info[23])+1)+"/"+info[24]:""));
+                Label("Origin",(info[8]=="randomAI"?"Random AI joke":info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recapAI:")?"Twitch recap + AI":"AI")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime+(info.Length>24&&info[23]!=""?"   ·   Sent part "+(int.Parse(info[23])+1)+"/"+info[24]:""));
             }
             if(state=="Panel in focus")note="Switch back to an app to continue updating.";
             if(state=="Waiting for display")note="Focus a window on the selected monitor to resume.";
@@ -246,6 +386,30 @@ partial class PanelApp {
         }
         Label("Footer",problem.Length>0?problem:note);
     }
+#if PREVIEW
+    static double CheckNativeFit(){
+        window.UpdateLayout();
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(delegate{}));
+        var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        var work=Screen.FromHandle(handle).WorkingArea;
+        FrameBounds f;
+        if(!GetWindowRect(handle,out f) || f.Left<work.Left-1 || f.Top<work.Top-1 || f.Bottom>work.Bottom+1 || f.Right>work.Right+1)
+            throw new InvalidOperationException("Outside working area");
+        var body=Find<StackPanel>("DashboardBody");
+        var viewport=Find<Grid>("DashboardViewport");
+        var bounds=body.TransformToAncestor(viewport).TransformBounds(new Rect(body.RenderSize));
+        if(bounds.Bottom>viewport.ActualHeight+1 || bounds.Right>viewport.ActualWidth+1)throw new InvalidOperationException("Dashboard clipped");
+        Console.WriteLine("Window height "+window.ActualHeight+" content "+bounds.Height);
+        return window.ActualHeight;
+    }
+    static bool CheckFit(FrameworkElement ui,int width,int height){
+        var body=Find<StackPanel>("DashboardBody");
+        ui.Measure(new Size(width,height));ui.Arrange(new Rect(0,0,width,height));ui.UpdateLayout();
+        var box=body.TransformToAncestor(ui).TransformBounds(new Rect(body.RenderSize));
+        Console.WriteLine("Dashboard "+width+" x "+height+" bounds "+box);
+        return box.Width>0 && box.Height>0 && box.Left>=-1 && box.Top>=-1 && box.Right<=width+1 && box.Bottom<=height+1;
+    }
+#endif
     [STAThread] public static int Main(string[] args){
         try{
             try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
@@ -273,11 +437,35 @@ partial class PanelApp {
             Label("Phrase",new string('W',128));
             ShowCurrentStream("sample_forge","Makers & Crafting",11,"12345 messages · rolling 10 min. Chat is checking the crafting recipe. Chat is comparing platform support. Top mentions: temperature (1500, 2m ago), automation (1200, 3m ago), strategy (1100, 5m ago), inventory (1000, 7m ago).",true,"Live captions · heat treatment\nLive chat · hammer · Forge talk.\nLast confirmed AI status · Captions: heat treatment  /  Chat: Forge talk.");
             ui.Measure(new Size(964,985));ui.Arrange(new Rect(0,0,964,ui.DesiredSize.Height));ui.UpdateLayout();
-            Console.WriteLine("Long recap height "+ui.DesiredSize.Height+" overflow "+((ScrollViewer)ui).ScrollableHeight);
-            if(((ScrollViewer)ui).ScrollableHeight>0)return 2;
+            if(!CheckFit(ui,964,985)||!CheckFit(ui,800,600)||!CheckFit(ui,720,480))return 2;
             ShowCurrentStream();
             ui.Measure(new Size(964,Double.PositiveInfinity));
             Console.WriteLine("No recap height "+ui.DesiredSize.Height);
+            var nav=Find<Button>("SettingsButton");
+            nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(Find<StackPanel>("SettingsView").Visibility!=Visibility.Visible)return 3;
+            ui.Measure(new Size(964,985));ui.Arrange(new Rect(0,0,964,ui.DesiredSize.Height));ui.UpdateLayout();
+            if(!CheckFit(ui,964,985)||!CheckFit(ui,800,560))return 4;
+            nav.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if(Find<StackPanel>("HomeView").Visibility!=Visibility.Visible)return 5;
+            if(MoveSource("GKTYR",4,0)!="RGKTY"||MoveSource("RGKTY",0,4)!="GKTYR")return 6;
+            dragging=4;target=0;DrawPriority();
+            if(randomJokes.Parent!=sourceLabels[0].Parent)return 7;
+            FinishDrag(false);
+            window.ShowActivated=false;window.ShowInTaskbar=false;window.Opacity=0;
+            Label("Phrase","Short activity");
+            window.Show();
+            double compact=CheckNativeFit();
+            window.Top=SystemParameters.WorkArea.Bottom-compact;
+            ShowCurrentStream("test","Example",0,new string('W',280));
+            double expanded=CheckNativeFit();
+            if(expanded<=compact && compact<window.MaxHeight-1)return 8;
+            window.SizeToContent=SizeToContent.Manual;
+            window.Height=530;
+            if(CheckNativeFit()<expanded-1)return 9;
+            ShowCurrentStream();
+            CheckNativeFit();
+            window.Hide();
             return 0;
 #else
             try{
@@ -290,12 +478,16 @@ partial class PanelApp {
                     }
                 }
             }catch{problem="YouTube extension connection unavailable.";}
-            bool background=Array.IndexOf(args,"--background")>=0;
+            bool workerCheck=Array.IndexOf(args,"--hourly")>=0;
+            if(workerCheck&&!EhkoBridge.Running())return 0;
+            bool background=workerCheck||Array.IndexOf(args,"--background")>=0;
             desktop=new DesktopOptions(Environment.GetFolderPath(Environment.SpecialFolder.Startup),Path.GetDirectoryName(EhkoSettings.FileName),Assembly.GetExecutingAssembly().Location);
             closeToTray=desktop.Tray;
             bool first;panelLock=new Mutex(false,@"Local\EHKOAI_Control_Center",out first);
             if(!first){if(!background)RequestDashboard();return 0;}
-            var app=new Application();BootPanel();LaunchWorker();
+            var app=new Application();BootPanel();
+            if(!workerCheck)LaunchWorker();
+            ScheduleUpdates(workerCheck);
             timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
             timer.Tick+=(a,b)=>{
                 if(groqSetup!=null && groqSetup.HasExited){
@@ -307,11 +499,11 @@ partial class PanelApp {
             };
             SetupDesktop();
             if(!background)ShowDashboard();
-            if(!background || closeToTray)OpenRecap(true);
+            if(!workerCheck && (!background || closeToTray))OpenRecap(true);
             app.Dispatcher.BeginInvoke(new Action(async delegate {
                 await CheckForUpdate(true);
                 // Leave only the status worker running when the user opted out of the tray.
-                if(background && !closeToTray && !window.IsVisible && !exiting)app.Shutdown();
+                if((workerCheck || (background && !closeToTray)) && !window.IsVisible && !exiting)app.Shutdown();
             }),DispatcherPriority.Background);
             app.Run();GC.KeepAlive(panelLock);return 0;
 #endif

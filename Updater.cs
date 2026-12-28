@@ -83,8 +83,25 @@ partial class PanelApp {
         var data=FileVersionInfo.GetVersionInfo(path);
         if(data.ProductName!="EHKOAI" || data.FileVersion!=version.ToString())throw new InvalidDataException("Unexpected installer identity or version.");
     }
+    static Version declinedUpdate;
+    static bool ShouldOfferUpdate(bool automatic,Version next){
+        return next!=null && (!automatic || !next.Equals(declinedUpdate));
+    }
     static async void UpdateApp(object sender,RoutedEventArgs args){
         await CheckForUpdate(false);
+    }
+    static readonly string declinePath=Path.Combine(Path.GetDirectoryName(EhkoSettings.FileName),"update-declined.txt");
+    static void ScheduleUpdates(bool workerCheck){
+        // Dashboard refresh stops in the tray, so update checks need their own clock.
+        if(workerCheck){
+            try{Version.TryParse(File.ReadAllText(declinePath),out declinedUpdate);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }else{
+            try{File.Delete(declinePath);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        var hourly=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromHours(1)};
+        hourly.Tick+=async (s,e)=>await CheckForUpdate(true);
+        Application.Current.Exit+=(s,e)=>hourly.Stop();
+        hourly.Start();
     }
     static async Task CheckForUpdate(bool automatic){
         var button=Find<Button>("Update");
@@ -103,6 +120,7 @@ partial class PanelApp {
             var asset=SelectUpdate(release,current,out next);
             if(exiting)return;
             if(asset==null){if(!automatic)MessageBox.Show(window,"EHKOAI "+current.ToString(3)+" is up to date.","Updates");return;}
+            if(!ShouldOfferUpdate(automatic,next))return;
             string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","EHKOAI");
             if(!String.Equals(root.TrimEnd('\\'),home,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Run the installed copy to update. A source checkout stays unchanged.");
@@ -110,7 +128,12 @@ partial class PanelApp {
             var choice=window.IsVisible
                 ? MessageBox.Show(window,question,"EHKOAI update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)
                 : MessageBox.Show(question,"EHKOAI update",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
-            if(choice!=MessageBoxResult.Yes || exiting)return;
+            if(exiting)return;
+            if(choice!=MessageBoxResult.Yes){
+                declinedUpdate=next;
+                try{File.WriteAllText(declinePath,next.ToString());}catch(IOException){}catch(UnauthorizedAccessException){}
+                return;
+            }
             approved=true;
             button.Content="Downloading…";
             string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EHKOAI","updates",Guid.NewGuid().ToString("N"));

@@ -31,21 +31,26 @@ function Sync-EhkoSettings {
     if ((Get-Command Sync-EhkoSpecificity -CommandType Function -ErrorAction SilentlyContinue) -and (Sync-EhkoSpecificity)) { $script:roll=$null;return $true }
     $path=[EhkoSettings]::FileName
     $stamp=[IO.File]::GetLastWriteTimeUtc($path).Ticks
-    if ($configStamp -eq $stamp -and !$badSettings){return $false}
+    $today=[datetime]::Today
+    if ($configStamp -eq $stamp -and !$badSettings -and $today -eq $script:holidayDate){return $false}
     try {
         $new=[EhkoSettings]::Load()
-        $changed=$new.Code -ne $options.Code -or $badSettings
+        $theme=[EhkoHoliday]::Resolve($new.Holiday,$today)
+        $themeChanged=$new.Personality -ne $options.Personality -or $theme.Id -ne $script:activeHoliday.Id -or $new.Holiday -ne $options.Holiday
+        $changed=$new.Code -ne $options.Code -or $badSettings -or $themeChanged
         if($changed){$script:roll=$null;$script:topicWindow=$null}
         if ($changed -and $aiModuleLoaded) {
             Stop-EhkoBatch
             if($new.Groq -ne $options.Groq){$script:groqState=''}
-            if ($new.Groq -ne $options.Groq -or $new.ChromeCC -ne $options.ChromeCC -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
+            if ($themeChanged -or $new.RatedJokes -ne $options.RatedJokes -or $new.Priority -ne $options.Priority -or $new.RandomJokes -ne $options.RandomJokes -or $new.Groq -ne $options.Groq -or $new.ChromeCC -ne $options.ChromeCC -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
                 $cache.Clear()
                 $cooldowns.Clear()
                 $script:nextRun=[DateTime]::MinValue
             }
         }
         if($changed -and ('ChromeCaption' -as [type])){[ChromeCaption]::Clear();$script:chromeTopic=''}
+        $script:activeHoliday=$theme
+        $script:holidayDate=$today
         $script:options=$new
         $script:configStamp=$stamp
         $script:badSettings=$false
@@ -79,7 +84,20 @@ function Test-MonitoredPage($page){
     }
     return $page.IsCurrent
 }
+# With the tray disabled the dashboard exits. Wake the installed updater once per hour.
+$script:nextUpdateCheck=[datetime]::UtcNow.AddHours(1)
+function Invoke-WorkerUpdateCheck {
+    if([datetime]::UtcNow -lt $script:nextUpdateCheck){return}
+    $script:nextUpdateCheck=[datetime]::UtcNow.AddHours(1)
+    $panel=$null
+    if([Threading.Mutex]::TryOpenExisting('Local\EHKOAI_Control_Center',[ref]$panel)){$panel.Dispose();return}
+    $homeDir=Join-Path $env:LOCALAPPDATA "Programs\EHKOAI"
+    if($PSScriptRoot -eq $homeDir){
+        Start-Process -FilePath (Join-Path $homeDir 'EHKOAI.exe') -ArgumentList '--hourly' -WorkingDirectory $homeDir -WindowStyle Hidden
+    }
+}
 function Publish-EhkoState {
+    try{Invoke-WorkerUpdateCheck}catch{Write-Verbose "Background update check unavailable"}
     try{[ActiveInstall]::Tick()}catch{}
     try {
         $mode=if(!$options.AI){'Off'}elseif(!$aiReady){'Unavailable'}elseif($options.Paused -or $badSettings){'Paused'}elseif($gameBlocked){'Game pause'}elseif($batch.cloud){'Groq generating'}elseif($batch){'Generating'}elseif(!$options.Groq){'Local only'}elseif($groqState){$groqState}else{'Ready'}
@@ -151,7 +169,9 @@ function Wait-ForControl([double]$seconds,[switch]$WakeOnAI,[switch]$WatchActivi
         # Keep the inactivity clock independent of long rotation intervals.
         if($WatchActivity -and $shown -and [datetime]::UtcNow -ge $nextCheck -and [datetime]::UtcNow -lt $until){
             $script:titleHint=$script:originalHeadline=''
-            $current=Get-CurrentPool
+            $wasRandom=$script:randomJoke
+            $current=Get-StatusPool
+            if($wasRandom -and !$script:randomJoke){return}
             Update-ActivityTimeout (Test-EligibleActivity $current)
             $nextCheck=[datetime]::UtcNow.AddSeconds(10)
         }
