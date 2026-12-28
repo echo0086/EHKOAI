@@ -25,7 +25,7 @@ foreach($h in [EhkoHoliday]::Choices|Select-Object -Skip 2){
 }
 $activeHoliday=$null
 if((Add-EhkoThemes 'A game about chess') -ne 'A game about chess'){throw 'Other activities affected'}
-$short='My coffee needs a vacation from all these morning meetings.'
+$short='Why did coffee retire? It was tired of the daily grind.'
 $short=$short.TrimEnd('.').PadRight(59,'s')+'.'
 $long=$short.TrimEnd('.')+'s.'
 foreach($cloud in $false,$true){
@@ -34,3 +34,16 @@ foreach($cloud in $false,$true){
  if($cache[$batch.key].Count -ne 1 -or $cache[$batch.key].Peek() -cne $short){throw 'Length or incomplete question filter'}
 }
 'Passed style and holiday lookups, opt-out, activity isolation and 60-character boundary'
+if($referenceLines.Count -ne 1000 -or !$jokeGroups.nature.Count){throw 'Missing catalog'}
+$records=[IO.File]::ReadAllText((Resolve-Path jokes/top-1000.json))|ConvertFrom-Json
+$seen=@{};$last=[int]::MaxValue;$rank=0
+foreach($j in $records){
+ if($j.rank -ne (++$rank) -or $j.score -gt $last -or $seen[$j.id] -or $j.text.Length -gt 160){throw 'Invalid rank or duplicate'}
+ $last=$j.score;$seen[$j.id]=$true
+ if(Test-RandomPunchline $j.text){throw 'Reference copy accepted'}
+}
+if(!(Get-RatedIdea 'nature').rank){throw 'Catalog not used'}
+$cache.Clear();$batch=@{key='1|random||';title=''}
+$null=Save-EhkoLines ("An ordinary bird in the forest."+[environment]::NewLine+"Why hire a broom? It sweeps elections!"+[environment]::NewLine+"Why did the bee quit?"+[environment]::NewLine+"It hated the *buzz*.")
+if($cache[$batch.key].Count -ne 1 -or $cache[$batch.key].Peek() -cne 'Why did the bee quit? It hated the buzz.'){throw 'Setup and answer pairing'}
+'Passed 1000 reference ranks, exact copy rejection, phrase rejection and split answer recovery'

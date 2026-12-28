@@ -36,6 +36,8 @@ const groups = {
  thanksgiving:'thanksgiving turkey pie dinner family pumpkin potatoes',
  christmas:'christmas santa reindeer gifts present tree snow elf'
 }
+module.exports=groups
+if(require.main!==module)return
 const ranked = require(require('path').resolve(process.argv[2]))
  .filter(j => j.score>=100 && j.title.length+j.body.length<=160 && j.title && j.body)
  .sort((a,b)=>b.score-a.score)

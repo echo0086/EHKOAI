@@ -28,6 +28,7 @@ if(Test-Path -LiteralPath $gameAdapter){
     if((Get-FileHash -LiteralPath $gameAdapter -Algorithm SHA256).Hash -ne '1123BF312AFE098F9BF54367DFCB67BB9A45BAB2EB32B9AEBCC8A5A2ECB42015'){throw 'Unexpected game adapter'}
     $files+='EHKOAI-Game.gguf'
 }
+$files+=@('jokes\top-1000.json','jokes\README.md','jokes\LICENSE.txt')
 $files+=@('Updater.cs','EHKOAI.exe','DesktopOptions.cs','TwitchClient.cs','ChatSummary.cs','Recap.cs','KickTab.cs')
 $appVersion=(Get-Item -LiteralPath (Join-Path $base 'EHKOAI.exe')).VersionInfo.FileVersion
 if($appVersion -ne '2.5.8.0'){throw "Expected EHKOAI 2.5.8.0, found $appVersion"}

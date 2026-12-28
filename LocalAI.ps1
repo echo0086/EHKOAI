@@ -163,20 +163,66 @@ $script:ratedTopics=@{
     thanksgiving='turkey:riddle:20324 dinner:confession:18673 potatoes:confession:12901 family:confession:5630 pie:reversal:2358 thanksgiving:riddle:410 pumpkin:riddle:125'
     christmas='snow:riddle:9814 tree:confession:4644 santa:confession:4495 christmas:riddle:2564 gifts:confession:1185 elf:riddle:730 present:confession:679 reindeer:riddle:156'
 }
+# Read the packaged reference set once. Only validated labels enter prompts.
+function Import-JokeCatalog {
+    if($null -ne $script:jokeGroups){return}
+    $script:jokeGroups=@{}
+    $script:referenceLines=@{}
+    $file=Join-Path $aiRoot 'jokes\top-1000.json'
+    if(![IO.File]::Exists($file)){return}
+    try{
+        if(([IO.FileInfo]$file).Length -gt 512KB){return}
+        $items=[IO.File]::ReadAllText($file)|ConvertFrom-Json -ErrorAction Stop
+        if($items.Count -ne 1000){return}
+        $groups=@{};$lines=@{}
+        foreach($item in $items){
+            if($item.form -notin 'observation','confession','riddle','reversal' -or $item.score -lt 1){return}
+            $lines[($item.text -replace '[^a-z]','')]=$true
+            foreach($tag in $item.tags.psobject.Properties){
+                if(!$ratedTopics.ContainsKey($tag.Name) -or $tag.Value -cnotmatch '^[a-z]{2,18}$' -or $tag.Value -match $avoid){continue}
+                if(!$groups[$tag.Name]){$groups[$tag.Name]=[Collections.ArrayList]::new()}
+                [void]$groups[$tag.Name].Add([pscustomobject]@{topic=$tag.Value;form=$item.form;score=[int]$item.score;rank=[int]$item.rank})
+            }
+        }
+        $script:jokeGroups=$groups
+        $script:referenceLines=$lines
+    }catch{return}
+}
+# Double meanings help the small model write its own payoff.
+$script:wordplay=@{
+    bear='paws / pause';bird='tweet / social post';cow='moo / mood';bee='buzz / gossip'
+    tree='branch / office';frog='croak / sing';fish='school / class';elephant='trunk / suitcase'
+    dog='bark / tree';duck='bill / invoice';cat='purr / perfect';sheep='wool / pull the wool'
+    pirate='eye patch / software patch';ship='deck / playing cards';boat='sail / sale';sea='sea / see'
+    water='current / now';dragon='fired / breath';music='note / memo';light='bright / clever'
+    space='space bar / keyboard';moon='phase / mood';sun='bright / smart';star='star / celebrity'
+    battery='charge / fee';computer='bytes / bites';robot='byte / bite';code='bug / insect'
+    grammar='sentence / jail term';book='spine / courage';paper='tear / crying';school='class / manners'
+    pizza='dough / cash';coffee='grounds / reasons';egg='crack / laugh';cheese='grate / great'
+    clock='hands / applause';alarm='alarmed / scared';calendar='dates / romance';year='resolution / pixels'
+    dad='pop / soda';game='level / flat';team='pitch / sales';ball='bounce / returned check'
+    spell='spelling / magic';knight='night / knight';news='breaking / broken';ghost='boo / disapproval'
+}
 function Get-RatedIdea([string]$style){
+    Import-JokeCatalog
     if(!$ratedTopics.ContainsKey($style)){$style='default'}
     $group=$style
     # Alternate holiday and personality topics to give rarer themes a turn.
     if($activeHoliday -and $ratedTopics.ContainsKey($activeHoliday.Id) -and
         ($style -eq 'default' -or $script:lastIdeaGroup -ne $activeHoliday.Id)){$group=$activeHoliday.Id}
-    $choices=foreach($item in $ratedTopics[$group].Split(' ')){
-        $topic,$form,$score=$item.Split(':')
-        [pscustomobject]@{topic=$topic;form=$form;score=[int]$score}
+    $choices=$jokeGroups[$group]
+    if(!$choices){
+        $choices=foreach($item in $ratedTopics[$group].Split(' ')){
+            $topic,$form,$score=$item.Split(':')
+            [pscustomobject]@{topic=$topic;form=$form;score=[int]$score}
+        }
     }
     $fresh=@($choices|Where-Object {$_.topic -notin $script:recentIdeas})
     if(!$fresh.Count){$fresh=@($choices)}
     $script:lastIdeaGroup=$group
-    $best=@($fresh|Sort-Object score -Descending|Select-Object -First 5)
+    $best=@($fresh|Sort-Object score -Descending|Select-Object -First 12)
+    $distinct=@($best|Group-Object topic|ForEach-Object {$_.Group[0]})
+    if($distinct.Count){$best=$distinct}
     $idea=Get-Random -InputObject $best
     $script:recentIdeas=@(@($idea.topic)+@($script:recentIdeas)|Select-Object -First 3)
     return $idea
@@ -199,13 +245,10 @@ function Add-EhkoThemes([string]$prompt,[switch]$RandomStatus){
     if($RandomStatus -and $options.RatedJokes){
         $idea=Get-RatedIdea $voice.Id
         if($idea){
-            $format=switch($idea.form){
-                'riddle' {'a pun with a built-in answer'}
-                'reversal' {'a twist ending'}
-                'confession' {'a comic first-person confession'}
-                default {'a witty observation'}
-            }
-            $prompt=$prompt -replace '^Write standalone jokes about [^.]+[.]',"Write original standalone jokes about $($idea.topic). Use $format."
+            $prompt=$prompt -replace '^Write standalone jokes about [^.]+[.]',"Write original standalone jokes about $($idea.topic)."
+            if($wordplay[$idea.topic]){$prompt+=" Pun idea: "+$wordplay[$idea.topic]+"."}
+            elseif($idea.form -eq 'riddle'){$prompt+=' Make the answer a pun.'}
+            else{$prompt+=' End with a surprising reversal.'}
         }
     }
     if(!$script:activeHoliday){return $prompt}
@@ -267,7 +310,7 @@ function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20,$pair=$nu
         if($gameAdapterReady){$si.Arguments+=' --lora-scaled "..\EHKOAI-Game.gguf:1.0"'}
     }
     $randomStatus=$key -match '^[012]\|random\|'
-    if($randomStatus){$prompt="$context Two clean punchlines, one per line, 5-8 words. No labels."}
+    if($randomStatus){$prompt="$context Two clean jokes, one per line. Example: Why hire a broom? It sweeps elections!"}
     $prompt=Add-EhkoThemes $prompt -RandomStatus:$randomStatus
     if($script:activeHoliday -and !$pair){
         $si.Arguments=$si.Arguments -replace ' -n (40|64|72) ',' -n 88 '
@@ -486,6 +529,14 @@ function Test-EhkoGameConflict([string]$line,[string]$pattern){
     $denial='\b(?:there (?:are|is) no|(?:game|caves?|levels?|map|world) (?:has no|have no|does not (?:have|include)|never features?))\s+'
     return ($line -match ($denial+$pattern) -or $line -match ('\bno\s+'+$pattern+'\s+(?:exist|spawn|appear|go|occur)\b'))
 }
+function Test-RandomPunchline([string]$line){
+    if($line.Length -gt 60 -or $line -notmatch '^.{5,}?[?!.] +[a-z].{2,}[.!]$'){return $false}
+    if($line -match 'broom|sweeps elections|four-word|three-word|^example|^punchline|^question|[?].*[?]'){return $false}
+    $normalized=$line -replace '[^a-z]',''
+    if($script:referenceLines -and $referenceLines[$normalized]){return $false}
+    $parts=$line -split '[?!.] +',2
+    return ($parts[0].Split(' ').Count -ge 2 -and $parts[1].Split(' ').Count -ge 2)
+}
 function Save-EhkoLines([string]$raw,[switch]$Partial){
             $slot=if($batch.slot){$batch.slot}else{$batch.key}
             if($batch.key -match '^recap\|\d+\|([a-z, ]+)(?:\|game:[^|]+)?(?:\|cc:[a-z ]+)?$'){
@@ -512,9 +563,13 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
             if(($slot.StartsWith('delivery|kick.') -or $slot.Contains('|channel:kick.')) -and !$batch.accepted){
                 $kickExpiry[$slot]=[datetime]::UtcNow.AddMinutes(2)
             }
+            if($batch.key -match '^[012]\|random\|'){
+                # Local models may put the punchline on its own line.
+                $raw=($raw -replace '\*','') -replace '\?[ \t]*\r?\n[ \t]*(?=[A-Za-z])','? '
+            }
             $lines=@(Get-EhkoLines $raw $batch.title)
             if($batch.key -match '^[012]\|random\|'){
-                $lines=@($lines|Where-Object {$_.Length -le 60 -and $_ -notmatch '[?,;:-]$'})
+                $lines=@($lines|Where-Object {Test-RandomPunchline $_})
             }
             if($script:activeHoliday){
                 $label=[regex]::Escape($script:activeHoliday.Label)
@@ -601,7 +656,7 @@ $script:dogWords='\b(?:dogs?|doggos?|doggy|doggies|pups?|puppy|puppies|pooch(?:e
 function New-RandomJokePrompt {
     $subjects='alarm clocks','missing socks','pizza delivery','sleepy robots','office plants','laundry','squeaky chairs','a stubborn toaster','snack breaks','garden gnomes','elevators','slow printers','parking spaces','a lost remote','calendar reminders','a tired wizard','paper airplanes','pancakes','shopping carts','a misplaced umbrella'
     $topic=Get-Random -InputObject $subjects
-    return "Write standalone jokes about $topic. Max 60 characters. No names or viewer claims."
+    return "Write standalone jokes about $topic. Max 60 characters each. Four-word setup? Three-word punchline! Use a double meaning. No labels."
 }
 function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly,[switch]$PrepareOnly,$Topics=$null) {
     $cue=$script:chromeTopic
