@@ -10,7 +10,7 @@
 
 ## App behavior
 
-The app uses topic and format tags to guide new AI jokes and checks generated lines for exact text matches after normalization. It never posts an entry directly. The reference text stays local. A smaller topic index covers missing topics, including Presidents' Day. Random jokes must fit a setup and payoff in 60 characters.
+Random jokes can display short entries selected by holiday and personality from a reviewed subset of the online collection. EHKOAI also searches icanhazdadjoke.com with preset holiday and style terms. It checks for a combined match, then style, then holiday. It normalizes spacing, capitalization and punctuation and checks the 60-character limit.
 
 ## Rebuild
 

@@ -15,7 +15,7 @@ using Screen=System.Windows.Forms.Screen;
 
 [assembly:AssemblyTitle("EHKOAI")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly:AssemblyVersion("2.5.9.0")]
+[assembly:AssemblyVersion("2.6.0.0")]
 [assembly:AssemblyProduct("EHKOAI")]
 [assembly:AssemblyDescription("Local Discord activity controls")]
 
@@ -50,7 +50,7 @@ partial class PanelApp {
             Refresh();
         };
     }
-    static CheckBox ai,groq,games,titles,chromeCC,rolling,randomJokes,ratedJokes;
+    static CheckBox ai,groq,games,titles,chromeCC,rolling,randomJokes;
     static Process groqSetup;
     static bool HasGroqKey(){return File.Exists(Path.Combine(Path.GetDirectoryName(EhkoSettings.FileName),"groq-free.dpapi"));}
     static void ChangeGroq(){
@@ -210,7 +210,7 @@ partial class PanelApp {
         personality.SelectedItem=EhkoStyle.Find(settings.Personality);
         holiday.SelectedItem=Array.Find(EhkoHoliday.Choices,h=>h.Id==settings.Holiday);
         frequency.SelectedIndex=Array.IndexOf(seconds,settings.Interval);
-        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;chromeCC.IsChecked=settings.ChromeCC;rolling.IsChecked=settings.Rolling;randomJokes.IsChecked=settings.RandomJokes;ratedJokes.IsChecked=settings.RatedJokes;
+        ai.IsChecked=settings.AI; games.IsChecked=settings.GamePause; titles.IsChecked=settings.Titles;chromeCC.IsChecked=settings.ChromeCC;rolling.IsChecked=settings.Rolling;randomJokes.IsChecked=settings.RandomJokes;
         editing=false;
         Hints();
     }
@@ -218,7 +218,6 @@ partial class PanelApp {
         pause.Content=settings.Paused?"Resume updates":"Pause updates";
         pause.ToolTip=settings.Paused?"Continue posting on the selected display.":"Freeze the current activity until you resume.";
         games.IsEnabled=settings.AI;
-        ratedJokes.IsEnabled=settings.AI && settings.RandomJokes;
         var style=EhkoStyle.Find(settings.Personality);
         personality.ToolTip=style.Instruction==""?"Let the AI vary its style.":style.Instruction;
         bool keyed=HasGroqKey();
@@ -232,7 +231,7 @@ partial class PanelApp {
         settings.Personality=((EhkoStyle)personality.SelectedItem).Id;
         settings.Holiday=((EhkoHoliday)holiday.SelectedItem).Id;
         settings.Display=names[displays.SelectedIndex];settings.Interval=seconds[frequency.SelectedIndex];
-        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;settings.ChromeCC=chromeCC.IsChecked==true;settings.Rolling=rolling.IsChecked==true;settings.RandomJokes=randomJokes.IsChecked==true;settings.RatedJokes=ratedJokes.IsChecked==true;
+        settings.AI=ai.IsChecked==true;settings.GamePause=games.IsChecked==true;settings.Titles=titles.IsChecked==true;settings.ChromeCC=chromeCC.IsChecked==true;settings.Rolling=rolling.IsChecked==true;settings.RandomJokes=randomJokes.IsChecked==true;
         try{settings.Save();saved=DateTime.Now;problem="";}
         catch{problem="Could not save. Check folder access.";try{settings=EhkoSettings.Load();SyncControls();}catch{}}
         Hints();Refresh();
@@ -255,7 +254,7 @@ partial class PanelApp {
         personality=Find<ComboBox>("Personality");personality.ItemsSource=EhkoStyle.Choices;
         holiday=Find<ComboBox>("Holiday");holiday.ItemsSource=EhkoHoliday.Choices;
         displays=Find<ComboBox>("Display");frequency=Find<ComboBox>("Frequency");
-        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");chromeCC=Find<CheckBox>("ChromeCC");rolling=Find<CheckBox>("Rolling");ratedJokes=Find<CheckBox>("RatedJokes");
+        groq=Find<CheckBox>("Groq");ai=Find<CheckBox>("AI");games=Find<CheckBox>("Games");titles=Find<CheckBox>("Titles");chromeCC=Find<CheckBox>("ChromeCC");rolling=Find<CheckBox>("Rolling");
         pause=Find<Button>("Pause");reset=Find<Button>("Reset");
         foreach(var sec in seconds)frequency.Items.Add(sec<60?sec+" seconds":sec==60?"1 minute":sec/60+" minutes");
         try{settings=EhkoSettings.Load();}catch{settings=new EhkoSettings{Paused=true};problem="Invalid settings. Restore defaults to repair.";}
@@ -279,7 +278,7 @@ partial class PanelApp {
         holiday.SelectionChanged+=(a,b)=>Save();
         frequency.SelectionChanged+=(a,b)=>Save();
         groq.Click+=(a,b)=>ChangeGroq();
-        foreach(var cb in new[]{ai,games,titles,chromeCC,rolling,randomJokes,ratedJokes})cb.Click+=(a,b)=>Save();
+        foreach(var cb in new[]{ai,games,titles,chromeCC,rolling,randomJokes})cb.Click+=(a,b)=>Save();
         pause.Click+=(a,b)=>{
             if(!EhkoBridge.Running()&&(DateTime.Now-opened).TotalSeconds>9){try{LaunchWorker();problem="";}catch{problem="Could not start the rotator.";}Refresh();return;}
             settings.Paused=!settings.Paused;Save();
@@ -366,15 +365,15 @@ partial class PanelApp {
             string state=info[2];
             Label("Status",state);
             Find<System.Windows.Shapes.Ellipse>("Dot").Fill=Ink(state=="Connected"?"#56E5C5":state=="Panel in focus"?"#8FD6FF":"#E6BB73");
-            Label("Local",info[5]);Label("Cached",info[6]);
-            Label("AIState","AI · "+info[3]);
+            Label("Local",info[4]);Label("Cached",info[6]);
+            Label("AIState",state=="Waiting for online joke"?"Looking up a joke…":state=="Connected"&&(info[8]=="dadOnline"||info[8]=="jokeOnline")?"Online joke · "+(info.Length>26?info[26]:"Random"):"AI · "+info[3]);
             string uptime=(int)elapsed.TotalHours+"h "+elapsed.Minutes+"m";
             if(info[9].Length==0) {
                 Label("Phrase",settings.Paused?"Updates are paused.":"Waiting for eligible activity…");
                 Label("Origin","Focus an eligible app on the selected display.");
             }else{
                 Label("Phrase",info[9]);
-                Label("Origin",(info[8]=="randomAI"?"Random AI joke":info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recapAI:")?"Twitch recap + AI":"AI")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime+(info.Length>24&&info[23]!=""?"   ·   Sent part "+(int.Parse(info[23])+1)+"/"+info[24]:""));
+                Label("Origin",(info[8]=="dadOnline"?"Online joke · icanhazdadjoke.com":info[8]=="jokeOnline"?"Online joke · EHKOAI collection":info[8].StartsWith("recapAICC:kick.")?"Kick chat + captions + AI":info[8]=="kickCC"?"Kick captions + AI":info[8]=="kickAI"?"Kick + AI":info[8]=="youtubeCC"?"YouTube captions + AI":info[8]=="youtubeAI"?"YouTube + AI":info[8].StartsWith("recapAI:kick.")?"Kick recap + AI":info[8].StartsWith("recapAI:")?"Twitch recap + AI":"AI")+"   ·   "+new DateTime(long.Parse(info[7]),DateTimeKind.Utc).ToLocalTime().ToString("T")+"   ·   Session "+uptime+(info.Length>24&&info[23]!=""?"   ·   Sent part "+(int.Parse(info[23])+1)+"/"+info[24]:""));
             }
             if(state=="Panel in focus")note="Switch back to an app to continue updating.";
             if(state=="Waiting for display")note="Focus a window on the selected monitor to resume.";

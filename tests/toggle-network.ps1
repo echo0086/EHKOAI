@@ -53,13 +53,3 @@ $batch.cloud.Code=503
 Update-EhkoBatch
 Check ($localCalls -eq 2) 'network failure'
 Check ((Get-Content $groqUsage -Raw) -notmatch 'gsk_|boss|Chess') 'usage file privacy'
-$groqWait=0;$cache.Clear();$batch=$null
-Write-GroqUsage @([datetime]::UtcNow.AddDays(-2).Ticks) 0
-$options.RatedJokes=$true
-$brief=New-RandomJokePrompt
-Check (Start-GroqFree $brief $brief '2|random||' '2|random||') 'random Groq request'
-Check ([EhkoGroqRequest]::Payload -match 'original standalone jokes' -and [EhkoGroqRequest]::Payload -match '60 characters' -and [EhkoGroqRequest]::Payload -match 'nautical') 'rated short Groq jokes'
-
-
-
-

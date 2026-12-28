@@ -38,11 +38,11 @@ function Sync-EhkoSettings {
         $theme=[EhkoHoliday]::Resolve($new.Holiday,$today)
         $themeChanged=$new.Personality -ne $options.Personality -or $theme.Id -ne $script:activeHoliday.Id -or $new.Holiday -ne $options.Holiday
         $changed=$new.Code -ne $options.Code -or $badSettings -or $themeChanged
-        if($changed){$script:roll=$null;$script:topicWindow=$null}
+        if($changed){$script:pendingStyle='';$script:roll=$null;$script:topicWindow=$null}
         if ($changed -and $aiModuleLoaded) {
             Stop-EhkoBatch
             if($new.Groq -ne $options.Groq){$script:groqState=''}
-            if ($themeChanged -or $new.RatedJokes -ne $options.RatedJokes -or $new.Priority -ne $options.Priority -or $new.RandomJokes -ne $options.RandomJokes -or $new.Groq -ne $options.Groq -or $new.ChromeCC -ne $options.ChromeCC -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
+            if ($themeChanged -or $new.Priority -ne $options.Priority -or $new.RandomJokes -ne $options.RandomJokes -or $new.Groq -ne $options.Groq -or $new.ChromeCC -ne $options.ChromeCC -or $new.Titles -ne $options.Titles -or $new.Display -ne $options.Display -or !$new.AI) {
                 $cache.Clear()
                 $cooldowns.Clear()
                 $script:nextRun=[DateTime]::MinValue
@@ -117,7 +117,7 @@ function Publish-EhkoState {
             elseif(!$script:chromeSource){'Waiting for a shared stream or video'}
             else{[ChromeCaption]::State}
         }
-        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs,$script:confirmedModel,$script:adapterReady,$script:pairStarts,$script:pairAccepted,$script:pairResult,$script:chromeTopic,$script:confirmedChrome,$script:roll.index,$script:roll.pages.Count,$ccState)
+        $fields=@($sessionStart,$state,$mode,$sentCount,$aiCount,$queued,$lastSeen,$shownSource,$shown,$options.Code,$PID,$script:intervalSeconds,$currentStream,$viewed,$script:kickInputs,$script:confirmedModel,$script:adapterReady,$script:pairStarts,$script:pairAccepted,$script:pairResult,$script:chromeTopic,$script:confirmedChrome,$script:roll.index,$script:roll.pages.Count,$ccState,$script:confirmedLookup)
         [EhkoBridge]::Publish(($fields -join [char]10))
     }catch{}
 }

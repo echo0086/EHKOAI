@@ -123,7 +123,7 @@ partial class PanelApp {
             trayMenu=new Forms.ContextMenuStrip();
             trayMenu.Items.Add("Open dashboard",null,(s,e)=>ShowDashboard());
             var freeze=trayMenu.Items.Add("Pause updates",null,(s,e)=>{settings.Paused=!settings.Paused;Save();});
-            var useAI=(Forms.ToolStripMenuItem)trayMenu.Items.Add("Local AI",null,(s,e)=>{ai.IsChecked=!settings.AI;Save();});
+            var useAI=(Forms.ToolStripMenuItem)trayMenu.Items.Add("Status updates",null,(s,e)=>{ai.IsChecked=!settings.AI;Save();});
             trayMenu.Opening+=(s,e)=>{freeze.Text=settings.Paused?"Resume updates":"Pause updates";useAI.Checked=settings.AI;};
             trayMenu.Items.Add(new Forms.ToolStripSeparator());
             trayMenu.Items.Add("Quit EHKOAI",null,(s,e)=>{

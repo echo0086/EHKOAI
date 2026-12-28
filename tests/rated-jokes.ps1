@@ -2,48 +2,71 @@ $ErrorActionPreference='Stop'
 . ./DiscordPhrases.ps1 -Preview|Out-Null
 . ./LocalAI.ps1
 Add-Type -Path ./Bridge.cs
-[EhkoSettings]::FileName=Join-Path (New-Item -Type Directory -Path ("work/jokes-"+[guid]::NewGuid())).FullName settings.ini
 $options=[EhkoSettings]::new()
-$options.Priority='RGKTY'
-$options.Personality='shuffle'
-$options.RatedJokes=$false;$options.Save()
-if([EhkoSettings]::Load().Code -cne $options.Code){throw 'Rating switch persistence'}
-$brief=New-RandomJokePrompt
-if((Add-EhkoThemes $brief -RandomStatus) -match 'original standalone'){throw 'Disabled lookup'}
-$options.RatedJokes=$true
+$records=[IO.File]::ReadAllText((Resolve-Path jokes/top-1000.json)).Replace("`r`n","`n")
+$bytes=[Text.Encoding]::UTF8.GetBytes($records)
+$catalog=@{lines=@{};task=[Threading.Tasks.Task]::FromResult($bytes)}
+$jokeFeed.catalog=$catalog
+Read-JokeFeed catalog
+if($catalog.lines.Count -ne 1000){throw 'Catalog hash failed'}
+$dadLine='What do clouds wear? Thunderwear.'
+$sample=@{results=@(@{joke=$dadLine},@{joke='Visit example.com to join!'},@{joke='Just a passing thought.'},@{joke=('X'*61)}) ;total_pages=3}|ConvertTo-Json
+$jokeFeed.dad=@{lines=@{};task=[Threading.Tasks.Task]::FromResult([Text.Encoding]::UTF8.GetBytes($sample))}
+$options.Personality='dad'
+if((Get-OnlineJoke '') -ne $dadLine -or $pickedFeed -ne 'dad' -or $jokeFeed.dad.lines.Count -ne 1){throw 'Dad filtering'}
+Confirm-OnlineJoke $dadLine
+$jokeFeed.dad.retry=[datetime]::MaxValue
+# Preload empty term responses so automated tests never access the network.
+foreach($key in $jokeTerms.Keys){$jokeFeed[$key]=@{lines=@{};retry=[datetime]::MaxValue}}
 foreach($v in [EhkoStyle]::Choices){
- $options.Personality=$v.Id
- $prompt=Add-EhkoThemes $brief -RandomStatus
- $group=if($v.Id -eq 'shuffle'){$lastVoice}else{$v.Id}
- if(!$ratedTopics[$group] -or $lastIdeaGroup -ne $group -or $prompt -notmatch 'original standalone jokes' -or !$prompt.Contains($recentIdeas[0])){throw "Style $group"}
+ if($v.Id -notin 'default','shuffle','dad' -and (!$jokeTerms[$v.Id] -or !$onlineRanks[$v.Id])){throw "Missing style $v"}
+ $options.Personality=$v.Id;$activeHoliday=$null
+ $first=Get-OnlineJoke ''
+ if(!$first -or $first.Length -gt 60 -or $pickedFeed -ne 'catalog'){throw "No match $v"}
+ Confirm-OnlineJoke $first
+ $second=Get-OnlineJoke $first
+ if(!$second -or $first -eq $second){throw "Repeated $v"}
 }
-$options.Personality='default'
+$stored=$catalog.lines
+$count=0
 foreach($h in [EhkoHoliday]::Choices|Select-Object -Skip 2){
  $activeHoliday=$h
- $prompt=Add-EhkoThemes $brief -RandomStatus
- if(!$ratedTopics[$h.Id] -or $lastIdeaGroup -ne $h.Id -or !$prompt.Contains($h.Label)){throw "Holiday $($h.Id)"}
+ if(!$jokeTerms[$h.Id]){throw "Missing holiday query $h"}
+ $term=$jokeTerms[$h.Id].Split('|')[0]
+ foreach($v in [EhkoStyle]::Choices){
+    $options.Personality=$v.Id
+    $script:pendingStyle=if($v.Id -eq 'shuffle'){'wizard'}else{''}
+    $voice=if($pendingStyle){$pendingStyle}else{$v.Id}
+    $keyword=if($voice -in 'dad','default'){'toast'}else{$jokeTerms[$voice].Split('|')[0]}
+    $line=ConvertTo-ShortJoke "What about $term and $($keyword)? A twist."
+    if(!$line){throw "Invalid test terms $term / $keyword"}
+    $jokeFeed[$h.Id].lines=@{$line=$line}
+    $catalog.lines=@{}
+    $result=Get-OnlineJoke ''
+    if($result -ne $line -or ($voice -ne 'default' -and $pickedMatch -ne 'both')){throw "Lost combination $h / $v ($pickedMatch)"}
+    Confirm-OnlineJoke $result
+    if(!$confirmedLookup.Contains($h.Label)){throw 'Lost confirmation'}
+    $count++
+ }
+ $jokeFeed[$h.Id].lines=@{}
 }
+$catalog.lines=$stored
+$options.Personality='pirate'
+$activeHoliday=[EhkoHoliday]::Resolve('christmas',[datetime]::Today)
+$exact='Where does Santa keep his pirate hat? In the sleigh.'
+$jokeFeed.christmas.lines=@{$exact=$exact}
+if((Get-OnlineJoke '') -ne $exact -or $pickedMatch -ne 'both'){throw 'One exact match must win'}
+if(!(Get-OnlineJoke $exact) -or $pickedMatch -ne 'style'){throw 'Expected style before holiday'}
+$catalog.lines=@{}
+$jokeFeed.christmas.lines=@{'Why does Santa fly? He sleighs.'='Why does Santa fly? He sleighs.'}
+if(!(Get-OnlineJoke '') -or $pickedMatch -ne 'holiday'){throw 'Holiday fallback'}
 $activeHoliday=$null
-if((Add-EhkoThemes 'A game about chess') -ne 'A game about chess'){throw 'Other activities affected'}
-$short='Why did coffee retire? It was tired of the daily grind.'
-$short=$short.TrimEnd('.').PadRight(59,'s')+'.'
-$long=$short.TrimEnd('.')+'s.'
-foreach($cloud in $false,$true){
- $cache.Clear();$batch=@{key='1|random||';title='';cloud=$cloud}
- $null=Save-EhkoLines (@($long,$short,'Why do clocks need a holiday?') -join [environment]::NewLine)
- if($cache[$batch.key].Count -ne 1 -or $cache[$batch.key].Peek() -cne $short){throw 'Length or incomplete question filter'}
+if(Get-OnlineJoke ''){throw 'Stale holiday carried over'}
+"Passed $count simulated holiday and style pairs and exact, style, holiday ordering"
+foreach($bad in 'A sentence without a payoff.','Why did it stop?','Visit my site. Click here!','One setup? https://bad.invalid','Are we there? Or here?',('What is it? '+('a'*49))){
+ if(ConvertTo-ShortJoke $bad){throw 'Unsafe or long joke passed'}
 }
-'Passed style and holiday lookups, opt-out, activity isolation and 60-character boundary'
-if($referenceLines.Count -ne 1000 -or !$jokeGroups.nature.Count){throw 'Missing catalog'}
-$records=[IO.File]::ReadAllText((Resolve-Path jokes/top-1000.json))|ConvertFrom-Json
-$seen=@{};$last=[int]::MaxValue;$rank=0
-foreach($j in $records){
- if($j.rank -ne (++$rank) -or $j.score -gt $last -or $seen[$j.id] -or $j.text.Length -gt 160){throw 'Invalid rank or duplicate'}
- $last=$j.score;$seen[$j.id]=$true
- if(Test-RandomPunchline $j.text){throw 'Reference copy accepted'}
-}
-if(!(Get-RatedIdea 'nature').rank){throw 'Catalog not used'}
-$cache.Clear();$batch=@{key='1|random||';title=''}
-$null=Save-EhkoLines ("An ordinary bird in the forest."+[environment]::NewLine+"Why hire a broom? It sweeps elections!"+[environment]::NewLine+"Why did the bee quit?"+[environment]::NewLine+"It hated the *buzz*.")
-if($cache[$batch.key].Count -ne 1 -or $cache[$batch.key].Peek() -cne 'Why did the bee quit? It hated the buzz.'){throw 'Setup and answer pairing'}
-'Passed 1000 reference ranks, exact copy rejection, phrase rejection and split answer recovery'
+$jokeFeed.catalog=@{lines=@{};task=[Threading.Tasks.Task]::FromResult([byte[]](1,2,3))}
+Read-JokeFeed catalog
+if($jokeFeed.catalog.lines.Count -or $jokeFeed.catalog.retry -le [datetime]::UtcNow){throw 'Untrusted catalog'}
+'Passed online lookup selection, Dad filtering, style coverage, no immediate repeat and catalog integrity'

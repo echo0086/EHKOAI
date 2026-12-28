@@ -127,107 +127,7 @@ function Test-EhkoGroundedLine($line,$pair){
     if(($line -split '\s+').Count -gt 13 -or $extra -match '\b(?:verbatim|responses?|captions?|subject|topics?|instructions?|sentences?|word count|each line|line one|line two|budget|department)\b'){return $false}
     return ($extra -notmatch '\b(?:just|finally|shows?|showed|spotted|caught|won|lost|defeated|missed|happened|confirmed|said|says|announced|scored|died|beat|doing|appears?|broken|announces|happening|fails?|failed|hits?|landed|crashed|dropped|tries|tried|sees|saw)\b')
 }
-# Built by tools/index-jokes.js from public historical post scores. No joke text.
-$script:ratedTopics=@{
-    default='library:observation:21008 coffee:reversal:19917 pizza:confession:18673 book:reversal:18552 fish:observation:16229 light:riddle:15454 music:riddle:14670 cheese:observation:14501 computer:riddle:13206 phone:riddle:12263'
-    deadpan='work:riddle:26514 book:reversal:18552 job:confession:11775 office:confession:11491 clock:observation:10020 bank:confession:7461 math:riddle:7361 desk:observation:6542 weather:riddle:6322 meeting:confession:4815'
-    dad='father:confession:26241 joke:observation:25454 dad:reversal:23481 son:riddle:19525 fish:observation:16229 cheese:observation:14501 school:riddle:12881 daughter:confession:11078 chicken:confession:10248 math:riddle:7361'
-    sarcastic='internet:riddle:32974 work:riddle:26514 coffee:reversal:19917 computer:riddle:13206 phone:riddle:12263 job:confession:11775 office:confession:11491 weather:riddle:6322 email:confession:1627 boss:confession:1448'
-    wholesome='friend:confession:28782 grandpa:confession:17011 baby:riddle:12907 dog:observation:12137 bear:riddle:7309 puppy:confession:4497 grandma:confession:4215 smile:observation:1432 hug:confession:451 kitten:riddle:328'
-    grumpy='work:riddle:26514 coffee:reversal:19917 rain:confession:13626 phone:riddle:12263 job:confession:11775 parking:riddle:10697 neighbors:confession:9520 morning:observation:9225 alarm:reversal:6625 weather:riddle:6322'
-    chaos='cheese:observation:14501 penguin:riddle:14277 monkey:observation:11147 chicken:confession:10248 elephant:confession:8373 cow:riddle:3599 clown:confession:1735 dinosaur:confession:1310 circus:riddle:771 duck:riddle:702'
-    hype='football:confession:21109 team:riddle:13176 race:riddle:11170 gold:observation:8863 training:riddle:6173 running:riddle:5976 gym:confession:1720 coach:confession:1418 exercise:riddle:450 sports:riddle:278'
-    pirate='pirate:riddle:32974 water:confession:28782 boat:riddle:27873 fish:observation:16229 sea:observation:12832 gold:observation:8863 pirates:riddle:5490 parrot:confession:4428 fishing:reversal:2225 captain:confession:950'
-    noir='coffee:reversal:19917 door:confession:15819 light:riddle:15454 rain:confession:13626 dark:riddle:12071 case:confession:8295 detective:confession:3348 secret:observation:2108 hat:riddle:1701 missing:confession:1396'
-    wizard='dragon:riddle:15454 ring:observation:13324 wish:observation:8567 frog:riddle:2261 king:riddle:2032 spell:observation:1651 wizard:observation:1632 knight:riddle:1236 magic:confession:831 queen:riddle:543'
-    robot='internet:riddle:32974 data:confession:14383 code:confession:13626 computer:riddle:13206 battery:confession:12549 phone:riddle:12263 robot:riddle:7424 math:riddle:7361 keyboard:confession:5666 machine:observation:3877'
-    sport='football:confession:21109 ball:riddle:15454 team:riddle:13176 game:observation:11219 race:riddle:11170 running:riddle:5976 player:riddle:2330 basketball:riddle:2208 soccer:riddle:1901 tennis:observation:1575'
-    news='news:observation:48526 headline:observation:9937 weather:riddle:6322 radio:confession:5007 television:confession:3238 newspaper:confession:549 report:confession:539 forecast:observation:314 reporter:observation:289 announcement:observation:215'
-    nature='fish:observation:16229 penguin:riddle:14277 elephant:confession:8373 deer:observation:7322 bear:riddle:7309 tree:confession:4644 bird:riddle:4588 cow:riddle:3599 lion:confession:3575 frog:riddle:2261'
-    space='aliens:observation:22322 light:riddle:15454 star:reversal:11458 earth:observation:5308 moon:observation:4190 mars:observation:4120 space:riddle:3021 sun:riddle:2110 alien:riddle:899 astronaut:observation:885'
-    retro='games:confession:21928 computer:riddle:13206 game:observation:11219 keyboard:confession:5666 player:riddle:2330 mario:riddle:2261 level:observation:821 mouse:confession:735 button:riddle:522 score:confession:391'
-    newyear='year:confession:26241 january:confession:7784 midnight:confession:1098 calendar:riddle:730 resolution:confession:150'
-    mlk='service:riddle:32974 helping:observation:9235 community:observation:2103 neighbor:riddle:1552 volunteer:confession:175'
-    valentine='love:reversal:19917 chocolate:observation:11960 date:reversal:6889 valentines:confession:1918 heart:observation:1798 roses:riddle:1644 valentine:riddle:780'
-    presidents='president:reversal:39570 vote:confession:18673 election:riddle:12258 voting:riddle:420 presidential:riddle:233'
-    patrick='green:reversal:24226 gold:observation:8863 leprechaun:riddle:801 luck:observation:300 clover:riddle:123'
-    easter='chocolate:observation:11960 egg:confession:10248 eggs:riddle:1892 rabbit:observation:634 easter:riddle:374 bunny:observation:231'
-    mothers='flowers:reversal:19917 mother:riddle:12881 mum:confession:10498 mom:confession:8016 moms:riddle:331 gift:confession:158'
-    memorial='flowers:reversal:19917 remember:observation:11147 memory:riddle:863'
-    juneteenth='family:confession:5630 community:observation:2103 picnic:riddle:703 freedom:reversal:467 celebration:confession:172'
-    fathers='father:confession:26241 joke:observation:25454 dad:reversal:23481 dads:observation:8547 fathers:riddle:497 gift:confession:158'
-    fourth='flag:observation:7539 independence:riddle:3448 fireworks:observation:3133 july:confession:277 barbecue:riddle:196'
-    labor='work:riddle:26514 job:confession:11775 office:confession:11491 holiday:confession:9514 weekend:confession:2741 monday:confession:1093 vacation:confession:949'
-    halloween='candy:riddle:12321 vampire:riddle:6605 halloween:observation:1568 zombie:observation:1445 witch:riddle:1126 ghost:observation:1039 skeleton:riddle:155 monster:riddle:140 pumpkin:riddle:125'
-    veterans='veteran:riddle:8663 veterans:riddle:509 medal:riddle:257'
-    thanksgiving='turkey:riddle:20324 dinner:confession:18673 potatoes:confession:12901 family:confession:5630 pie:reversal:2358 thanksgiving:riddle:410 pumpkin:riddle:125'
-    christmas='snow:riddle:9814 tree:confession:4644 santa:confession:4495 christmas:riddle:2564 gifts:confession:1185 elf:riddle:730 present:confession:679 reindeer:riddle:156'
-}
-# Read the packaged reference set once. Only validated labels enter prompts.
-function Import-JokeCatalog {
-    if($null -ne $script:jokeGroups){return}
-    $script:jokeGroups=@{}
-    $script:referenceLines=@{}
-    $file=Join-Path $aiRoot 'jokes\top-1000.json'
-    if(![IO.File]::Exists($file)){return}
-    try{
-        if(([IO.FileInfo]$file).Length -gt 512KB){return}
-        $items=[IO.File]::ReadAllText($file)|ConvertFrom-Json -ErrorAction Stop
-        if($items.Count -ne 1000){return}
-        $groups=@{};$lines=@{}
-        foreach($item in $items){
-            if($item.form -notin 'observation','confession','riddle','reversal' -or $item.score -lt 1){return}
-            $lines[($item.text -replace '[^a-z]','')]=$true
-            foreach($tag in $item.tags.psobject.Properties){
-                if(!$ratedTopics.ContainsKey($tag.Name) -or $tag.Value -cnotmatch '^[a-z]{2,18}$' -or $tag.Value -match $avoid){continue}
-                if(!$groups[$tag.Name]){$groups[$tag.Name]=[Collections.ArrayList]::new()}
-                [void]$groups[$tag.Name].Add([pscustomobject]@{topic=$tag.Value;form=$item.form;score=[int]$item.score;rank=[int]$item.rank})
-            }
-        }
-        $script:jokeGroups=$groups
-        $script:referenceLines=$lines
-    }catch{return}
-}
-# Double meanings help the small model write its own payoff.
-$script:wordplay=@{
-    bear='paws / pause';bird='tweet / social post';cow='moo / mood';bee='buzz / gossip'
-    tree='branch / office';frog='croak / sing';fish='school / class';elephant='trunk / suitcase'
-    dog='bark / tree';duck='bill / invoice';cat='purr / perfect';sheep='wool / pull the wool'
-    pirate='eye patch / software patch';ship='deck / playing cards';boat='sail / sale';sea='sea / see'
-    water='current / now';dragon='fired / breath';music='note / memo';light='bright / clever'
-    space='space bar / keyboard';moon='phase / mood';sun='bright / smart';star='star / celebrity'
-    battery='charge / fee';computer='bytes / bites';robot='byte / bite';code='bug / insect'
-    grammar='sentence / jail term';book='spine / courage';paper='tear / crying';school='class / manners'
-    pizza='dough / cash';coffee='grounds / reasons';egg='crack / laugh';cheese='grate / great'
-    clock='hands / applause';alarm='alarmed / scared';calendar='dates / romance';year='resolution / pixels'
-    dad='pop / soda';game='level / flat';team='pitch / sales';ball='bounce / returned check'
-    spell='spelling / magic';knight='night / knight';news='breaking / broken';ghost='boo / disapproval'
-}
-function Get-RatedIdea([string]$style){
-    Import-JokeCatalog
-    if(!$ratedTopics.ContainsKey($style)){$style='default'}
-    $group=$style
-    # Alternate holiday and personality topics to give rarer themes a turn.
-    if($activeHoliday -and $ratedTopics.ContainsKey($activeHoliday.Id) -and
-        ($style -eq 'default' -or $script:lastIdeaGroup -ne $activeHoliday.Id)){$group=$activeHoliday.Id}
-    $choices=$jokeGroups[$group]
-    if(!$choices){
-        $choices=foreach($item in $ratedTopics[$group].Split(' ')){
-            $topic,$form,$score=$item.Split(':')
-            [pscustomobject]@{topic=$topic;form=$form;score=[int]$score}
-        }
-    }
-    $fresh=@($choices|Where-Object {$_.topic -notin $script:recentIdeas})
-    if(!$fresh.Count){$fresh=@($choices)}
-    $script:lastIdeaGroup=$group
-    $best=@($fresh|Sort-Object score -Descending|Select-Object -First 12)
-    $distinct=@($best|Group-Object topic|ForEach-Object {$_.Group[0]})
-    if($distinct.Count){$best=$distinct}
-    $idea=Get-Random -InputObject $best
-    $script:recentIdeas=@(@($idea.topic)+@($script:recentIdeas)|Select-Object -First 3)
-    return $idea
-}
-function Add-EhkoThemes([string]$prompt,[switch]$RandomStatus){
+function Add-EhkoThemes([string]$prompt){
     $voice=$null
     if($options.Personality -and $options.Personality -ne 'default'){
         $voice=[EhkoStyle]::Find($options.Personality)
@@ -238,23 +138,12 @@ function Add-EhkoThemes([string]$prompt,[switch]$RandomStatus){
         }
         if($voice){
             $prompt=$prompt.Replace("dry joke","joke") -replace "Write two (dry|playful|dramatic), funny","Write two funny"
-            if($RandomStatus){$prompt+=" $($voice.Label) style. $($voice.Instruction)"}
-            else{$prompt+=" Voice: $($voice.Label). $($voice.Instruction) Do not label the voice."}
-        }
-    }
-    if($RandomStatus -and $options.RatedJokes){
-        $idea=Get-RatedIdea $voice.Id
-        if($idea){
-            $prompt=$prompt -replace '^Write standalone jokes about [^.]+[.]',"Write original standalone jokes about $($idea.topic)."
-            if($wordplay[$idea.topic]){$prompt+=" Pun idea: "+$wordplay[$idea.topic]+"."}
-            elseif($idea.form -eq 'riddle'){$prompt+=' Make the answer a pun.'}
-            else{$prompt+=' End with a surprising reversal.'}
+            $prompt+=" Voice: $($voice.Label). $($voice.Instruction) Do not label the voice."
         }
     }
     if(!$script:activeHoliday){return $prompt}
     $theme=$script:activeHoliday
     $words=$theme.Words.Replace("|"," or ")
-    if($RandomStatus){return "$prompt $($theme.Label): use $words per line."}
     return "$prompt Theme: $($theme.Label). Include $words in EVERY line. Keep the activity central. Be respectful. Never claim it is today."
 }
 function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20,$pair=$null) {
@@ -309,9 +198,7 @@ function Start-EhkoBatch([string]$context,[string]$key,[int]$budget=20,$pair=$nu
         $si.Arguments=$si.Arguments -replace ' -n \d+ ',' -n 64 '
         if($gameAdapterReady){$si.Arguments+=' --lora-scaled "..\EHKOAI-Game.gguf:1.0"'}
     }
-    $randomStatus=$key -match '^[012]\|random\|'
-    if($randomStatus){$prompt="$context Two clean jokes, one per line. Example: Why hire a broom? It sweeps elections!"}
-    $prompt=Add-EhkoThemes $prompt -RandomStatus:$randomStatus
+    $prompt=Add-EhkoThemes $prompt
     if($script:activeHoliday -and !$pair){
         $si.Arguments=$si.Arguments -replace ' -n (40|64|72) ',' -n 88 '
     }
@@ -411,7 +298,7 @@ function Update-EhkoBatch {
             $batch.nextLoadCheck=$now.AddMilliseconds(400)
             if (Test-EhkoPause '' ([EhkoCpu]::Load()) ([EhkoCpu]::FreeMB())) { Stop-EhkoBatch;return }
         }
-        $limit=if($batch.key -match '^[012]\|random\|'){36}elseif($batch.key -match '^(recap\||[012]\|stream)'){45}else{24}
+        $limit=if($batch.key -match '^(recap\||[012]\|stream)'){45}else{24}
         if (([datetime]::UtcNow-$batch.started).TotalSeconds -le $limit){
             $complete=$batch.reader.Complete
             if($complete.Length -gt $batch.seen){
@@ -529,14 +416,6 @@ function Test-EhkoGameConflict([string]$line,[string]$pattern){
     $denial='\b(?:there (?:are|is) no|(?:game|caves?|levels?|map|world) (?:has no|have no|does not (?:have|include)|never features?))\s+'
     return ($line -match ($denial+$pattern) -or $line -match ('\bno\s+'+$pattern+'\s+(?:exist|spawn|appear|go|occur)\b'))
 }
-function Test-RandomPunchline([string]$line){
-    if($line.Length -gt 60 -or $line -notmatch '^.{5,}?[?!.] +[a-z].{2,}[.!]$'){return $false}
-    if($line -match 'broom|sweeps elections|four-word|three-word|^example|^punchline|^question|[?].*[?]'){return $false}
-    $normalized=$line -replace '[^a-z]',''
-    if($script:referenceLines -and $referenceLines[$normalized]){return $false}
-    $parts=$line -split '[?!.] +',2
-    return ($parts[0].Split(' ').Count -ge 2 -and $parts[1].Split(' ').Count -ge 2)
-}
 function Save-EhkoLines([string]$raw,[switch]$Partial){
             $slot=if($batch.slot){$batch.slot}else{$batch.key}
             if($batch.key -match '^recap\|\d+\|([a-z, ]+)(?:\|game:[^|]+)?(?:\|cc:[a-z ]+)?$'){
@@ -563,14 +442,7 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
             if(($slot.StartsWith('delivery|kick.') -or $slot.Contains('|channel:kick.')) -and !$batch.accepted){
                 $kickExpiry[$slot]=[datetime]::UtcNow.AddMinutes(2)
             }
-            if($batch.key -match '^[012]\|random\|'){
-                # Local models may put the punchline on its own line.
-                $raw=($raw -replace '\*','') -replace '\?[ \t]*\r?\n[ \t]*(?=[A-Za-z])','? '
-            }
             $lines=@(Get-EhkoLines $raw $batch.title)
-            if($batch.key -match '^[012]\|random\|'){
-                $lines=@($lines|Where-Object {Test-RandomPunchline $_})
-            }
             if($script:activeHoliday){
                 $label=[regex]::Escape($script:activeHoliday.Label)
                 if($script:activeHoliday.Id -eq "newyear"){$label="new year"}
@@ -653,12 +525,8 @@ function Save-EhkoLines([string]$raw,[switch]$Partial){
 # Match words, not fragments such as "catch", "category" or "catering".
 $script:catWords='\b(?:cats?|kittens?|kitty|kitties|felines?|meow(?:s|ed|ing)?|purr(?:s|ed|ing)?|catnip|hairballs?|litter boxes|litter box|purrfect(?:ly)?)\b'
 $script:dogWords='\b(?:dogs?|doggos?|doggy|doggies|pups?|puppy|puppies|pooch(?:es)?|woof(?:s|ed|ing)?)\b'
-function New-RandomJokePrompt {
-    $subjects='alarm clocks','missing socks','pizza delivery','sleepy robots','office plants','laundry','squeaky chairs','a stubborn toaster','snack breaks','garden gnomes','elevators','slow printers','parking spaces','a lost remote','calendar reminders','a tired wizard','paper airplanes','pancakes','shopping carts','a misplaced umbrella'
-    $topic=Get-Random -InputObject $subjects
-    return "Write standalone jokes about $topic. Max 60 characters each. Four-word setup? Three-word punchline! Use a double meaning. No labels."
-}
 function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[string]$Clues='',[string]$Game='',[string]$Caption='',[string]$DeliveryChannel='',[switch]$RefillOnly,[switch]$PrepareOnly,$Topics=$null) {
+    if($pool -eq 'random'){return ''}
     $cue=$script:chromeTopic
     if($Topics){
         if([datetime]::UtcNow -ge $Topics.until -or ($Topics.caption -and (!$cue -or $Topics.source -cne $chromeSource))){return ''}
@@ -894,9 +762,7 @@ function Select-EhkoPhrase([string]$pool,[string]$previous,[int]$recapCode=-1,[s
                     if($summary){$summary+=$extra}
                 }
                 if($playing){$summary=$description}
-                if($pool -eq 'random'){
-                    $summary=$description=New-RandomJokePrompt
-                }elseif($gameFirst){
+                if($gameFirst){
                     $description=$gameInput.text
                     $summary=$description.Replace('Write two dry jokes','Write dry jokes')
                 }elseif($isGame){

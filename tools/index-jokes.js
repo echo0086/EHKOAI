@@ -1,6 +1,4 @@
-/* Rebuild the offline inspiration index from taivop/joke-dataset reddit_jokes.json.
-   Only fixed topic labels, structural tags and numeric scores may enter the app. */
-const fs = require('fs')
+// Topic vocabulary for rank-jokes.js.
 const groups = {
  default:'coffee pizza cheese bread clock chocolate banana potato egg chicken fish book library music dog banana computer pencil bicycle tree mirror light elephant phone',
  deadpan:'calendar clock office meeting job boss desk work homework math accounting science bank book paper traffic weather',
@@ -37,29 +35,3 @@ const groups = {
  christmas:'christmas santa reindeer gifts present tree snow elf'
 }
 module.exports=groups
-if(require.main!==module)return
-const ranked = require(require('path').resolve(process.argv[2]))
- .filter(j => j.score>=100 && j.title.length+j.body.length<=160 && j.title && j.body)
- .sort((a,b)=>b.score-a.score)
-const terms = new Set(Object.values(groups).join(' ').split(' '))
-const best = new Map()
-for(const {title,body,score} of ranked){
- const tokens=(title+' '+body).toLowerCase().match(/[a-z]+/g)||[]
- const form=title.includes('?')?'riddle':/\b(but|instead|except|until)\b/i.test(body)?'reversal':/\b(I|my)\b/i.test(title)?'confession':'observation'
- for(const term of tokens){
-   if(terms.has(term)&&!best.has(term))best.set(term,{score,form})
- }
-}
-const lines=[]
-for(const [key,words] of Object.entries(groups)){
- const matches=[...new Set(words.split(' '))].filter(t=>best.has(t)).sort((a,b)=>best.get(b).score-best.get(a).score)
- const unique=new Set()
- const items=matches.filter(t=>{const n=best.get(t).score;if(unique.has(n))return false;unique.add(n);return true}).slice(0,10)
- if(!items.length)throw Error(key)
- lines.push("    "+key+"='"+items.map(t=>t+':'+best.get(t).form+':'+best.get(t).score).join(' ')+"'")
-}
-const file='LocalAI.ps1'
-const s=fs.readFileSync(file,'utf8')
-const block='$script:ratedTopics=@{'+(s.includes('\r\n')?'\r\n':'\n')+lines.join(s.includes('\r\n')?'\r\n':'\n')+(s.includes('\r\n')?'\r\n':'\n')+'}'
-if(!s.includes('$script:ratedTopics=@{'))throw Error('Missing index')
-fs.writeFileSync(file,s.replace(/\$script:ratedTopics=@\{[^}]*\}/,()=>block))

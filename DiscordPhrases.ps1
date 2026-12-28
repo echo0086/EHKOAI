@@ -4558,6 +4558,195 @@ function Get-YouTubePool($inputState){
     if($inputState[1] -eq '1'){return Get-StreamPool $title}
     return $pool
 }
+# Only fixed menu keywords can reach the search service. Never send activity.
+# First entry is the query. Other entries are whole-word checks for overlap.
+$script:jokeTerms=@{
+    deadpan='deadpan|deadpan humor'; sarcastic='sarcasm|sarcastic'; wholesome='kindness|friendly|hug'
+    grumpy='grumpy|complain|complaint'; chaos='chaos|chaotic'; hype='coach|champion|championship'
+    pirate='pirate|pirates|parrot|treasure|ship|sailor'; noir='detective|mystery|clue|investigator'
+    wizard='wizard|magic|spell|wand|sorcerer'; robot='robot|computer|software|programmer|android'
+    sport='sports|sport|football|baseball|soccer|tennis|golf|basketball'
+    news='news|reporter|headline|journalist'; nature='animal|animals|tree|forest|bird|bee|bear|fish|duck|cow|penguin'
+    space='space|moon|astronaut|planet|galaxy|orbit'; retro='arcade|video game|mario|joystick|high score'
+    newyear="new year|new year's|midnight|resolution|countdown"; mlk='martin luther king|mlk|volunteer|day of service'
+    valentine="valentine|valentines|valentine's|cupid|roses"; presidents='president|presidents|white house|presidential'
+    patrick="st patrick|patrick's day|shamrock|leprechaun|clover"; easter='easter|bunny|egg hunt'
+    mothers="mother|mom|mother's day|mothers"; memorial='memorial day|remembrance|memorial'
+    juneteenth='juneteenth|freedom day|emancipation day'; fathers="father|dad|father's day|fathers"
+    fourth='fireworks|firework|fourth of july|independence day|sparklers'
+    labor='labor day|long weekend|day off'; halloween='halloween|pumpkin|ghost|vampire|witch|skeleton'
+    veterans='veteran|veterans|salute'; thanksgiving='thanksgiving|turkey|pumpkin pie'
+    christmas='christmas|santa|reindeer|snowman|mistletoe'
+}
+$script:onlineRanks=@{
+    deadpan=67,147,291,325,343,408,459,506,711,875,975,989
+    dad=12,34,40,59,60,93,121,139,142,144,148,160,163,195,197,247,265,273,275,289,339,340,341,364,376,415,416,432,434,461,505,507,560,577,638,641,690,718,737,747,750,752,791,921,933,950,984
+    sarcastic=50,178,291,325,343,459,506,541,711,875,936,975
+    wholesome=121,139,195,247,415,461,560,690,752,917,933
+    grumpy=40,60,153,178,230,273,416,541,875,936,975
+    chaos=155,251,282,488,501,505,628,663,665,784,992
+    hype=195,200,362,404,718,916,917
+    pirate=160,340,606,692,732,750,864
+    noir=432,479,512,560,659,784,791
+    wizard=233,254,266,329,644,645,880
+    robot=106,115,188,236,305,322,665,768,877,908,965
+    sport=200,362,475,916,903,404
+    news=40,93,230,416,541,560,730,803,877,936
+    nature=67,79,139,188,217,265,291,349,362,415,477,479,554,612,628,690,784,844,887,917,925,933,997
+    space=52,158,163,192,220,280,343,374,445,492,612,716,777,824,925,955,975
+    retro=52,155,192,271,329,571,768,826,965
+}
+$script:holidayRanks=@{
+    newyear=921,507,142;valentine=59,144,461,737,752;patrick=197
+    easter=275,34;mothers=247;fathers=690;fourth=850,747
+    labor=416,638,341,791;halloween=289,432,505,506,641,718,737
+    thanksgiving=334,577,747;christmas=163,434,950,984,989
+}
+$script:jokeFeed=@{}
+$script:jokeHistory=@{}
+$script:dadPages=25
+function Read-JokeFeed([string]$kind){
+    if($kind -notin 'catalog','dad' -and !$jokeTerms.ContainsKey($kind)){return}
+    $now=[datetime]::UtcNow
+    if(!$jokeFeed[$kind]){$jokeFeed[$kind]=@{lines=@{};retry=[datetime]::MinValue}}
+    $feed=$jokeFeed[$kind]
+    if($feed.task){
+        if(!$feed.task.IsCompleted){return}
+        try{
+            $bytes=$feed.task.GetAwaiter().GetResult()
+            if($kind -eq 'catalog'){
+                $sha=[Security.Cryptography.SHA256]::Create()
+                try{$digest=[BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')}finally{$sha.Dispose()}
+                if($digest -ne '5BF702668C9C6C3812586A874A113F28D12737AA21F5A4DB70FD022435BAC110'){throw 'Unexpected catalog'}
+                $items=[Text.Encoding]::UTF8.GetString($bytes)|ConvertFrom-Json -ErrorAction Stop
+                foreach($j in $items){$feed.lines[[int]$j.rank]=$j.text}
+                $feed.retry=[datetime]::MaxValue
+            }else{
+                $page=[Text.Encoding]::UTF8.GetString($bytes)|ConvertFrom-Json -ErrorAction Stop
+                if($kind -eq 'dad'){$script:dadPages=[Math]::Max(1,[Math]::Min(100,[int]$page.total_pages))}
+                $feed.lines=@{}
+                foreach($j in $page.results){
+                    $text=ConvertTo-ShortJoke $j.joke
+                    if($text){$feed.lines[$text]=$text}
+                }
+                $feed.retry=if($kind -eq 'dad'){$now.AddSeconds(15)}else{$now.AddHours(1)}
+            }
+        }catch{$feed.retry=$now.AddMinutes(2)}
+        finally{$feed.task=$null}
+        return
+    }
+    if($now -lt $feed.retry -or ($kind -in 'catalog','dad' -and $feed.lines.Count)){return}
+    try{
+        if(!$script:jokeHttp){
+            Add-Type -AssemblyName System.Net.Http
+            $handler=[Net.Http.HttpClientHandler]::new()
+            $handler.AllowAutoRedirect=$false;$handler.UseCookies=$false
+            $script:jokeHttp=[Net.Http.HttpClient]::new($handler)
+            $jokeHttp.MaxResponseContentBufferSize=300000
+            $jokeHttp.Timeout=[timespan]::FromSeconds(6)
+            $jokeHttp.DefaultRequestHeaders.UserAgent.ParseAdd('EHKOAI (https://github.com/echo0086/EHKOAI)')
+            $jokeHttp.DefaultRequestHeaders.Accept.ParseAdd('application/json')
+        }
+        $url=if($kind -eq 'catalog'){'https://raw.githubusercontent.com/echo0086/EHKOAI/v2.5.9/jokes/top-1000.json'}
+             elseif($kind -eq 'dad'){'https://icanhazdadjoke.com/search?limit=30&page='+(Get-Random -Minimum 1 -Maximum ($dadPages+1))}
+             else{'https://icanhazdadjoke.com/search?limit=30&term='+[uri]::EscapeDataString($jokeTerms[$kind].Split('|')[0])}
+        $feed.task=$jokeHttp.GetByteArrayAsync($url)
+    }catch{$feed.retry=$now.AddMinutes(2)}
+}
+function ConvertTo-ShortJoke([string]$text){
+    $text=($text -replace '\s+',' ' -replace ' +([.?!,])','$1' -replace '[\u2018\u2019]',"'").Trim()
+    if($text.Length -gt 60 -or $text.Length -lt 12 -or $text -notmatch "^[A-Za-z][A-Za-z ',.!?()-]+$"){return}
+    if(($avoid -and $text -match $avoid) -or $text -match '(?i)\b(sex\w*|ass|dick|rape|porn\w*|drunk|dead|boob\w*|hell|damn|butt|genital\w*|nude|poop|racist|drugs?|guns?|shoot\w*|suicid\w*|slur|fuck\w*|shit\w*|bitch|nazi\w*|kill\w*|alcohol|beer|www|https?|join|visit|click|discord|subscribe)\b|[?,;-]$|\.\w+\.'){return}
+    if($text -notmatch '[.?!] +[a-z].{1,}' -or $text -match '[?].*[?]'){return}
+    if($text -ceq $text.ToUpperInvariant()){$text=$text.ToLowerInvariant()}
+    $text=$text.Substring(0,1).ToUpperInvariant()+$text.Substring(1)
+    if($text -notmatch '[.!]$' -and $text.Length -lt 60){$text+='.'}
+    return $text
+}
+function Test-JokeTerm([string]$text,[string]$key){
+    if(!$key -or !$jokeTerms.ContainsKey($key)){return $false}
+    return $text -match ('\b(?:'+$jokeTerms[$key]+')s?\b')
+}
+function Get-OnlineJoke([string]$previous){
+    $script:lookupPending=$false
+    $style=[string]$options.Personality
+    if(!$style){$style='default'}
+    if($style -eq 'shuffle'){
+        if(!$script:pendingStyle){$script:pendingStyle=Get-Random -InputObject @($onlineRanks.Keys|Where-Object {$_ -ne $script:confirmedStyle})}
+        $style=$script:pendingStyle
+    }
+    $script:pickedStyle=$style
+    $holiday=[string]$activeHoliday.Id
+    $requests=@('catalog')
+    if($style -eq 'dad' -and $jokeFeed.dad.lines.Count -eq 1 -and $jokeFeed.dad.lines.ContainsKey($previous)){$jokeFeed.dad.lines.Clear()}
+    if($style -ne 'default'){$requests+=$style}
+    if($holiday){$requests+=$holiday}
+    foreach($kind in $requests){
+        Read-JokeFeed $kind
+        if($jokeFeed[$kind].task){$script:lookupPending=$true}
+    }
+    # Wait for all relevant searches before allowing a less specific result.
+    if($lookupPending){return}
+    $matchesByTier=@{both=@{};style=@{};holiday=@{};general=@{}}
+    $styleRanks=$onlineRanks[$style]
+    $seasonRanks=$holidayRanks[$holiday]
+    if($style -eq 'default'){$styleRanks=@($onlineRanks.Values|ForEach-Object {$_}|Sort-Object -Unique)}
+    $ranks=@(@($styleRanks)+@($seasonRanks)|Where-Object {$_}|Sort-Object -Unique)
+    foreach($rank in $ranks){
+        $line=ConvertTo-ShortJoke $jokeFeed.catalog.lines[$rank]
+        if(!$line -or $line -eq $previous){continue}
+        $inStyle=$style -ne 'default' -and ($rank -in $styleRanks -or (Test-JokeTerm $line $style))
+        $inSeason=$holiday -and ($rank -in $seasonRanks -or (Test-JokeTerm $line $holiday))
+        $tier=if($inStyle -and $inSeason){'both'}elseif($inStyle){'style'}elseif($inSeason){'holiday'}else{'general'}
+        $matchesByTier[$tier][$line]='catalog'
+    }
+    foreach($kind in $requests){
+        if($kind -eq 'catalog'){continue}
+        foreach($line in $jokeFeed[$kind].lines.Values){
+            if($line -eq $previous){continue}
+            $inStyle=$style -eq 'dad' -or (Test-JokeTerm $line $style)
+            $inSeason=Test-JokeTerm $line $holiday
+            if(!$inStyle -and !$inSeason){continue}
+            $tier=if($inStyle -and $inSeason){'both'}elseif($inStyle){'style'}else{'holiday'}
+            $matchesByTier[$tier][$line]=$kind
+        }
+    }
+    foreach($tier in 'both','style','holiday','general'){
+        $pool=$matchesByTier[$tier]
+        if(!$pool.Count){continue}
+        $choices=@($pool.Keys)
+        if($style -eq 'dad' -and $tier -eq 'style'){
+            $direct=@($choices|Where-Object {$pool[$_] -eq 'dad'})
+            if($direct.Count){$choices=$direct}
+        }
+        $unused=@($choices|Where-Object {!$jokeHistory.ContainsKey($_)})
+        if(!$unused.Count){
+            foreach($item in $choices){$jokeHistory.Remove($item)}
+            $unused=$choices
+        }
+        $line=Get-Random -InputObject $unused
+        $script:pickedFeed=$pool[$line]
+        $script:pickedMatch=$tier
+        return $line
+    }
+}
+function Confirm-OnlineJoke([string]$line){
+    $script:confirmedStyle=$pickedStyle;$script:pendingStyle=''
+    $styleName=[EhkoStyle]::Find($pickedStyle).Label
+    $script:confirmedLookup=switch($pickedMatch){
+        'both' {"$styleName + "+$activeHoliday.Label}
+        'style' {$styleName}
+        'holiday' {$activeHoliday.Label}
+        default {'Default'}
+    }
+    $jokeHistory[$line]=$true
+    if($pickedFeed -eq 'dad'){
+        $feed=$jokeFeed.dad
+        $feed.lines.Remove($line)
+        if(!$feed.lines.Count){$feed.retry=[datetime]::MinValue}
+    }
+}
+
 function Get-StatusPool {
     $script:randomJoke=$false
     $detected=Get-CurrentPool
@@ -5165,7 +5354,11 @@ while ($true) {
             $script:ytCue=''
             $script:waitingForGame=$false
             $phrase='';$joke=''
-            if($theme -ge 0){
+            if($randomJoke -and $preferAI){
+                if($batch -and $aiModuleLoaded){Stop-EhkoBatch}
+                $source='onlineJoke'
+                try{$phrase=Get-OnlineJoke $last}catch{$phrase=''}
+            }elseif($theme -ge 0){
                 $script:generatedTopic=''
                 $named=$topics.subject
                 if($aiModuleLoaded -and $preferAI){
@@ -5178,18 +5371,18 @@ while ($true) {
             }elseif ($aiModuleLoaded -and $preferAI) {
                 try { $phrase=Select-EhkoPhrase $pool $last -Game $twitchGame -Caption $captionTopic -Topics $topics } catch { $phrase='' }
             }
-            if($theme -lt 0 -and $phrase){
+            if(!$randomJoke -and $theme -lt 0 -and $phrase){
                 $candidate=$phrase
                 if($recapPage -and $specificity -gt 0 -and $twitchGame){
                     if($phrase.IndexOf($twitchGame,[StringComparison]::OrdinalIgnoreCase) -lt 0){$phrase="$twitchGame | $phrase"}
                 }else{$phrase=Format-EhkoPhrase $phrase}
                 if($phrase.Length -gt 128 -or !$phrase.Contains($candidate)){$source='';$phrase=''}
             }
-            if(!$phrase -or $phrase -eq $last -or $source -notin 'local','recapAI'){
+            if(!$phrase -or $phrase -eq $last -or $source -notin 'local','recapAI','onlineJoke'){
                 $script:titleHint='';$script:originalHeadline=''
-                $engineState=if(!$options.AI){'AI off'}elseif($gameBlocked){'Game pause'}elseif(!$aiReady){'AI unavailable'}else{'Waiting for AI'}
+                $engineState=if(!$options.AI){'Updates off'}elseif($gameBlocked){'Game pause'}elseif($randomJoke){'Waiting for online joke'}elseif(!$aiReady){'AI unavailable'}else{'Waiting for AI'}
                 Update-ActivityTimeout $false
-                $poll=if($script:waitingForGame){2.0}else{12.0}
+                $poll=if($randomJoke -and $lookupPending){1.0}elseif($script:waitingForGame){2.0}else{12.0}
                 if(!$batch -and $nextRun -gt [datetime]::UtcNow){
                     $poll=[Math]::Min($poll,[Math]::Max(0.5,($nextRun-[datetime]::UtcNow).TotalSeconds))
                 }
@@ -5240,8 +5433,8 @@ while ($true) {
                 if(($recapPage -and $presenceSession.heading) -or $recapPage.Kick -or $theme -ge 0 -or ($captionTopic -and $source -eq 'local')){$script:sharedPage=@{Channel=$recapPage.Channel};$script:sharedMode=$specificity}
                 else{$script:sharedPage=$null}
                 $sentCount++
-                $aiCount++
-                $shownSource=if($randomJoke){'randomAI'}elseif($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
+                if($randomJoke){Confirm-OnlineJoke $phrase}else{$aiCount++}
+                $shownSource=if($randomJoke){if($pickedFeed -eq 'catalog'){'jokeOnline'}else{'dadOnline'}}elseif($theme -ge 0){$source+':'+$recapPage.Channel.ToLowerInvariant()+':'+(($theme -shr 8) -band 3)}else{$source}
                 if($recapPage.Kick -and $theme -lt 0){$shownSource='kickAI'}
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'recapAI'){$shownSource=$shownSource.Replace('recapAI:','recapAICC:')}
                 if($recapPage.Kick -and $captionTopic -and $source -eq 'local'){$shownSource='kickCC'}

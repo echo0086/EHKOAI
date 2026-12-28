@@ -75,7 +75,7 @@
 </StackPanel></Grid>
 <TextBlock Name="HolidayHint" Style="{StaticResource Note}" Margin="0,5,0,0"/>
 <Border Background="#2B394E" Height="1" Margin="0,12,0,10"/>
-<Grid Margin="0,0,0,10" ToolTip="Random jokes use topics and formats from highly scored Reddit jokes in an offline index. The AI writes original lines up to 60 characters."><CheckBox Name="RatedJokes" HorizontalAlignment="Right" AutomationProperties.Name="Top-rated joke inspiration"/><TextBlock Style="{StaticResource Name}" Margin="0,0,58,0">Top-rated joke inspiration</TextBlock></Grid>
+<TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" ToolTip="Looks for both selections first, then the style, then the holiday. Searches use preset keywords on icanhazdadjoke.com and the EHKOAI collection on GitHub.">Random jokes use online picks up to 60 characters.</TextBlock>
 <Grid Margin="0,0,0,0"><CheckBox Name="Rolling" HorizontalAlignment="Right" AutomationProperties.Name="Roll long statuses"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Roll long statuses</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Cycle short sections in Discord every 5 seconds.</TextBlock></StackPanel></Grid>
 </StackPanel></Border>
 </Grid>
@@ -94,7 +94,7 @@
 </StackPanel></Border>
 <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
 <TextBlock FontSize="18" FontWeight="SemiBold" Margin="0,0,0,12">AI generation &amp; limits</TextBlock>
-<Grid Margin="0,5,0,12"><CheckBox Name="AI" HorizontalAlignment="Right" AutomationProperties.Name="AI generation"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">AI generation</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Turn off to stop generating new Discord statuses.</TextBlock></StackPanel></Grid>
+<Grid Margin="0,5,0,12"><CheckBox Name="AI" HorizontalAlignment="Right" AutomationProperties.Name="Status updates"/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Status updates</TextBlock><TextBlock Style="{StaticResource Note}" Margin="0,3,0,0">Enable AI reactions and online jokes.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>
 <Grid Margin="0,12"><CheckBox Name="Groq" HorizontalAlignment="Right" AutomationProperties.Name="Groq AI" ToolTip="Send screened topics to Groq. Turn off for local Qwen only. Your saved key stays encrypted."/><StackPanel Margin="0,0,60,0"><TextBlock Style="{StaticResource Name}">Groq AI</TextBlock><TextBlock Name="GroqHint" Style="{StaticResource Note}" Margin="0,3,0,0">Use Groq first and local Qwen at the free limit.</TextBlock></StackPanel></Grid>
 <Border Background="#2B394E" Height="1"/>

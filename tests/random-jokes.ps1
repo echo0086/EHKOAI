@@ -21,12 +21,7 @@ foreach($detectedCase in 'code','panel','hold','wander','social','other','make',
 $activeHoliday=[EhkoHoliday]::Resolve('newyear',[datetime]::Today)
 $nextRun=[datetime]::MinValue
 $null=Select-EhkoPhrase random ''
-foreach($text in $localText,$cloudText){
- if($text -notmatch 'standalone jokes' -or $text -match 'PRIVATE_MARKER' -or (Add-EhkoThemes $text) -notmatch 'countdown'){throw 'Random prompt leak or missing theme'}
-}
-$null=Save-EhkoLines ("My toaster refused to work today."+[environment]::NewLine+"Why toast at midnight? My bread wanted a raise.")
-$batch=$null;$nextRun=[datetime]::MaxValue
-if((Select-EhkoPhrase random '') -ne 'Why toast at midnight? My bread wanted a raise.'){throw 'Themed random delivery'}
+if($localText -or $cloudText -or $batch){throw 'Joke started AI'}
 $options.RandomJokes=$false
 if((Test-StatusWindow) -or (Get-StatusPool) -ne 'hold' -or $randomJoke){throw 'Idle jokes disabled'}
 foreach($detectedCase in 'play','idle','video','video-baking','stream','stream-Chess'){
@@ -36,4 +31,4 @@ $options.RandomJokes=$true;$detectedCase='hold';$options.AI=$false
 if((Get-StatusPool) -eq 'random'){throw 'AI off'}
 $options.AI=$true;$options.Paused=$true
 if((Get-StatusPool) -eq 'random'){throw 'Paused'}
-'Passed random context isolation, holiday, queue delivery and game/video/stream priority'
+'Passed random context isolation, AI bypass and game/video/stream priority'
